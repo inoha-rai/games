@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>おみくじ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+    background: radial-gradient(ellipse at 50% 30%, #2b2135 0%, #191423 60%, #100c18 100%);
+    color: #f5efe0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 1.5rem; letter-spacing: .5em; margin-bottom: 4px; color: #f0d48a; text-indent: .5em; }
+  .sub { font-size: .8rem; color: #a99fc0; margin-bottom: 18px; letter-spacing: .15em; }
+
+  /* ===== 六角形のおみくじ筒 ===== */
+  .stage { height: 300px; display: flex; align-items: flex-end; justify-content: center; }
+  .cyl-wrap {
+    position: relative;
+    width: 170px; height: 235px;
+    cursor: pointer;
+    filter: drop-shadow(0 14px 20px rgba(0,0,0,.55));
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cyl-wrap.shaking { animation: cylshake .1s infinite; }
+  @keyframes cylshake {
+    0% { transform: rotate(-6deg) translateY(0); }
+    50% { transform: rotate(6deg) translateY(-9px); }
+    100% { transform: rotate(-6deg) translateY(0); }
+  }
+  /* 筒の上面（六角形） */
+  .cyl-top {
+    position: absolute; top: 30px; left: 50%;
+    transform: translateX(-50%);
+    width: 154px; height: 46px;
+    background: radial-gradient(ellipse at center, #d9b47c 0%, #b0823f 62%, #8a5a2b 100%);
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+    z-index: 3;
+  }
+  .cyl-top::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 52px; height: 16px; border-radius: 50%;
+    background: #2e1c0c;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.8);
+  }
+  /* 筒の胴体（六角柱の面をグラデーションで表現） */
+  .cyl-body {
+    position: absolute; bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 154px; height: 185px;
+    background: linear-gradient(90deg,
+      #5f3c1a 0%, #7c4f22 18%, #a06a33 38%,
+      #bd8a48 50%,
+      #a06a33 62%, #7c4f22 82%, #5f3c1a 100%);
+    border-radius: 0 0 10px 10px;
+    z-index: 2;
+  }
+  .cyl-body::before { /* 上部の赤い帯 */
+    content: ""; position: absolute; top: 14px; left: 0; right: 0; height: 12px;
+    background: linear-gradient(180deg, #c8352c, #9e241c);
+    box-shadow: 0 2px 3px rgba(0,0,0,.35);
+  }
+  .cyl-body::after { /* 下部の金の帯 */
+    content: ""; position: absolute; bottom: 10px; left: 0; right: 0; height: 5px;
+    background: linear-gradient(90deg, #8a6a1f, #e8c96a, #8a6a1f);
+    opacity: .85;
+  }
+  .cyl-label {
+    position: absolute; top: 52px; left: 50%;
+    transform: translateX(-50%);
+    writing-mode: vertical-rl;
+    font-size: 1.55rem; font-weight: 700; letter-spacing: .35em;
+    color: #fdf3d0;
+    text-shadow: 0 2px 4px rgba(0,0,0,.6);
+    background: rgba(120, 30, 20, .55);
+    padding: 14px 7px 10px;
+    border: 1px solid rgba(253, 243, 208, .5);
+    border-radius: 3px;
+  }
+  /* 筒の中の棒 */
+  .sticks { position: absolute; top: 0; left: 50%; width: 0; height: 60px; z-index: 1; }
+  .sticks i {
+    position: absolute; bottom: 0; width: 7px; height: 58px;
+    background: linear-gradient(180deg, #f3e5bb, #d9c48d);
+    border-radius: 4px 4px 0 0;
+    box-shadow: inset -1px 0 1px rgba(0,0,0,.25);
+  }
+  .sticks i::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 9px; background: #c8352c; border-radius: 4px 4px 0 0; }
+  .sticks i:nth-child(1) { transform: translateX(-20px) rotate(-11deg); height: 52px; }
+  .sticks i:nth-child(2) { transform: translateX(-9px) rotate(-4deg); height: 60px; }
+  .sticks i:nth-child(3) { transform: translateX(0px) rotate(2deg); height: 55px; }
+  .sticks i:nth-child(4) { transform: translateX(10px) rotate(8deg); height: 59px; }
+  .sticks i:nth-child(5) { transform: translateX(19px) rotate(14deg); height: 50px; }
+  .cyl-wrap.shaking .sticks i { animation: jiggle .1s infinite alternate; }
+  @keyframes jiggle { from { margin-top: 0; } to { margin-top: -5px; } }
+  /* 飛び出す紙 */
+  .slip {
+    position: absolute; left: 50%; top: 6px;
+    transform: translate(-50%, 46px) scale(.55);
+    width: 46px; height: 104px;
+    background: linear-gradient(180deg, #fffdf4, #f7ecc9);
+    border-radius: 3px;
+    box-shadow: 0 8px 18px rgba(0,0,0,.45);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; z-index: 4; pointer-events: none;
+  }
+  .slip span {
+    writing-mode: vertical-rl;
+    font-size: 1.25rem; font-weight: 700; letter-spacing: .25em;
+    color: #9e241c;
+  }
+  .slip.bad span { color: #3a4a6b; }
+  .slip.pop { animation: pop .55s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+  @keyframes pop {
+    0% { opacity: 0; transform: translate(-50%, 46px) scale(.55) rotate(0deg); }
+    60% { opacity: 1; transform: translate(-50%, -58px) scale(1.04) rotate(-4deg); }
+    100% { opacity: 1; transform: translate(-50%, -50px) scale(1) rotate(-3deg); }
+  }
+
+  .draw-btn {
+    margin-top: 22px;
+    border: none; cursor: pointer;
+    background: linear-gradient(180deg, #c8352c, #9e241c);
+    color: #ffe9b0;
+    padding: 14px 44px; border-radius: 999px;
+    font-size: 1.05rem; font-weight: 700; letter-spacing: .25em;
+    font-family: inherit;
+    box-shadow: 0 6px 16px rgba(0,0,0,.45);
+    transition: transform .1s, opacity .2s;
+  }
+  .draw-btn:active { transform: scale(.96); }
+  .draw-btn:disabled { opacity: .45; cursor: default; }
+
+  .paper {
+    margin-top: 26px;
+    width: min(340px, 90vw);
+    background: linear-gradient(180deg, #fdf6df, #f7ecc9);
+    color: #33302a;
+    border-radius: 6px;
+    padding: 26px 22px 22px;
+    box-shadow: 0 14px 30px rgba(0,0,0,.5);
+    display: none;
+    transform-origin: top center;
+  }
+  .paper.show { display: block; animation: unfold .5s ease; }
+  @keyframes unfold {
+    from { opacity: 0; transform: scaleY(.55) translateY(-12px); }
+    to { opacity: 1; transform: none; }
+  }
+  .paper .shrine { text-align: center; font-size: .72rem; letter-spacing: .3em; color: #9e241c; margin-bottom: 8px; }
+  .fortune {
+    text-align: center;
+    font-size: 3rem; font-weight: 700; letter-spacing: .3em; text-indent: .3em;
+    color: #9e241c;
+    border-top: 2px solid #9e241c; border-bottom: 2px solid #9e241c;
+    padding: 10px 0; margin-bottom: 16px;
+  }
+  .fortune.bad { color: #3a4a6b; border-color: #3a4a6b; }
+  .rows { font-size: .92rem; line-height: 1.5; }
+  .row { display: flex; gap: 10px; padding: 7px 2px; border-bottom: 1px dashed #d8c99a; }
+  .row:last-child { border-bottom: none; }
+  .row .k { flex: 0 0 4.2em; font-weight: 700; color: #7a5b12; }
+  .again { margin-top: 18px; text-align: center; }
+  .again button {
+    font-family: inherit; cursor: pointer;
+    background: transparent; border: 1px solid #9e241c; color: #9e241c;
+    padding: 8px 26px; border-radius: 999px; font-size: .9rem; letter-spacing: .15em;
+  }
+  .count { margin-top: 22px; font-size: .78rem; color: #a99fc0; letter-spacing: .1em; }
+</style>
+</head>
+<body>
+  <h1>おみくじ</h1>
+  <div class="sub">筒を振って、今日の運勢を。</div>
+
+  <div class="stage">
+    <div class="cyl-wrap" id="cylWrap" title="筒をタップしても引けるよ">
+      <div class="sticks"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="slip" id="slip"><span id="slipText">大吉</span></div>
+      <div class="cyl-top"></div>
+      <div class="cyl-body"><div class="cyl-label">おみくじ</div></div>
+    </div>
+  </div>
+  <button class="draw-btn" id="drawBtn">おみくじを引く</button>
+
+  <div class="paper" id="paper">
+    <div class="shrine">― 今日の運勢 ―</div>
+    <div class="fortune" id="fortune">大吉</div>
+    <div class="rows" id="rows"></div>
+    <div class="again"><button id="againBtn">もう一度引く</button></div>
+  </div>
+
+  <div class="count" id="count"></div>
+
+<script>
+  const FORTUNES = [
+    { name: '大吉',   weight: 14, bad: false },
+    { name: '中吉',   weight: 18, bad: false },
+    { name: '小吉',   weight: 20, bad: false },
+    { name: '吉',     weight: 20, bad: false },
+    { name: '半吉',   weight: 5,  bad: false },
+    { name: '末吉',   weight: 9,  bad: false },
+    { name: '末小吉', weight: 3,  bad: false },
+    { name: '平',     weight: 3,  bad: false },
+    { name: '凶',     weight: 5,  bad: true },
+    { name: '大凶',   weight: 3,  bad: true },
+  ];
+  // 文章は各項目21種（運勢が良い順に並べてある）。運勢の位置に近い範囲から選ばれる。
+  const LINES = {
+    '願い事': ['思わぬところから叶う兆し。焦らず進めば大丈夫。','願えば叶う日。強く心に描いてみて。','人の助けで一歩進む日。素直に頼ってみて。','長く願ったことが、実を結び始める時。','叶うまであと少し。最後まで手を抜かないで。','まず一歩を踏み出すこと。それが願いへの近道。','小さな準備が、願いを近づける鍵になる。','周りへの感謝を忘れなければ、道はひらける。','願いは育てるもの。今日は種まきの日。','焦らず待てば、良い知らせが届きそう。','今は力をためる時。動くのは少し先がよさそう。','欲張りすぎると遠のく。一つに絞って。','願いの形は変わるかも。柔軟に受け止めて。','人と比べないこと。自分のペースで進めば大丈夫。','叶うかどうかは半々。努力が運を引っ張る。','今は種まきの時期。芽が出るのはもう少し先。','願いは遠のいたように見えるけど、諦めるのはまだ早い。','一度立ち止まって願いを見直すと、道が見える。','焦りは禁物。今日は準備だけにしておこう。','思わぬ方向に進むかも。固執しないで。','今は休む時。願いは逃げないから大丈夫。'],
+    '恋愛': ['素直な一言が距離を縮める日。','飾らない笑顔が、一番の魅力になる日。','相手の話をよく聞くと、いいことがありそう。','思いがけない場所で、素敵な出会いの予感。','急がず、穏やかに。自然体が一番の魅力。','小さな気配りが心に届く日。','好きなことを楽しむ姿が、誰かの目に留まる。','勇気を出した連絡が、良い返事を呼びそう。','自分の時間も大切に。余裕が優しさを生む。','会話を重ねるほど、安心できる関係に近づく。','言葉より行動。小さな親切が効く日。','相手のペースを尊重すると、信頼が深まる。','すれ違いに注意。言葉は丁寧に選んで。','嫉妬は控えめに。信じることが近道。','急な告白は今日は避けて。機はまだ先。','自分磨きの日。魅力は静かに育っている。','今は無理に動かない方がいい。静かに見守る日。','連絡の頻度に一喜一憂しないで。','過去を引きずらないこと。前を向く日。','誤解が生まれやすい日。確かめてから動いて。','今日は一人の時間を楽しむ日。それも大事。'],
+    '勉強': ['集中力が冴える日。難しいものから手をつけて。','今日覚えたことが、未来の自信につながる。','復習が効く日。前にやった範囲を見直して。','苦手に少し触れると、新しい発見がありそう。','短時間でも毎日続けることが力になる。','机の上を整えると、気持ちよく取り組める。','分からない所は今日のうちに聞いておこう。','書いて覚える日。手を使うと定着する。','朝の時間が一番効く。早起きが味方。','人に教えるつもりで読むと、理解が深まる。','目標を紙に書くと、不思議と進む日。','静かな場所が集中を呼ぶ。場所を変えてみて。','やる気は波があるもの。小さく始めてみて。','スマホをしまってから学ぶべし。','詰め込みすぎに注意。休憩をはさむと伸びる。','一夜漬けは効かない日。計画を立て直そう。','眠い日は無理せず、軽い復習だけに。','基礎に戻る日。遠回りが一番の近道。','比較は禁物。昨日の自分と競おう。','今日はインプットより休息。明日の自分に任せよう。','頭が働かない日。そんな日もある、切り替えよう。'],
+    '健康': ['体が軽い日。少し体を動かすと運気も上がる。','よく眠れた朝は一日が違う。睡眠を味方に。','睡眠をしっかりとれば調子は上向き。','よく噛んで食べること。それだけで体が喜ぶ。','あたたかい飲み物で、ほっとする時間を大切に。','好きな音楽を聴いて、ゆったり過ごす日。','姿勢を正すと、呼吸も気持ちも軽くなる。','無理のない範囲で。早めの就寝がおすすめ。','肩の力を抜いて。深呼吸が効く日。','目を休める日。画面から離れる時間を。','水分をこまめに。体の中から整える日。','食べすぎに注意。腹八分がちょうどいい。','冷えと疲れに注意。温かい飲み物をどうぞ。','ストレッチが効く日。体をほぐしてから寝よう。','夜更かしは今日は控えめに。','胃を休める日。軽めの食事がおすすめ。','疲れが溜まる前兆。今日は早めに切り上げて。','無理をすると長引く日。大事を取って。','今日は充電の日。頑張らないことも大事。','体の声を聞く日。違和感は見逃さないで。','しっかり休むことが、明日の力になる。'],
+    'お金': ['思わぬところで小さな得がありそう。','貯める習慣が実を結ぶ日。コツコツが勝つ。','無駄遣いを一つ減らすと流れが変わる。','お気に入りの小物を大切にすると気分も上がる。','貯めるより、使い方を見直す日。','必要なものと欲しいものを分けて考えて。','レシートを見直す日。意外な発見がある。','大きな買い物は一日置いてから決めよう。','ポイントや割引を賢く使うと得する日。','衝動買いの誘惑あり。財布を開く前に深呼吸。','貸し借りは今日は避けた方が無難。','セールの文字に注意。本当に必要か考えて。','出費が増えやすい日。財布のひもは固めに。','小さな節約が効く日。塵も積もれば、だよ。','お金の貸し借りの話は、今日は持ち出さないで。','欲しいものリストを作って、熱を冷ます日。','思わぬ出費の予感。予備を残しておこう。','安さだけで選ぶと後悔するかも。質を見て。','今日は財布を休める日。ノーマネーデーに挑戦。','甘い儲け話には近づかないこと。','出ていく一方の日。明日への備えを考えよう。']
+  };
+  const KEYS = Object.keys(LINES);
+  let draws = 0;
+  let drawing = false;
+  const lastPick = {}; // 項目ごとに前回出た文章の番号を覚えて、連続で同じ文章を出さない
+
+  const cylWrap = document.getElementById('cylWrap');
+  const slip = document.getElementById('slip');
+  const slipText = document.getElementById('slipText');
+  const drawBtn = document.getElementById('drawBtn');
+  const paper = document.getElementById('paper');
+  const fortuneEl = document.getElementById('fortune');
+  const rowsEl = document.getElementById('rows');
+  const countEl = document.getElementById('count');
+
+  function pickFortune() {
+    const totalW = FORTUNES.reduce((a, f) => a + f.weight, 0);
+    let r = Math.random() * totalW;
+    for (const f of FORTUNES) { r -= f.weight; if (r <= 0) return FORTUNES.indexOf(f); }
+    return 3;
+  }
+  function pickLine(key, levelIdx) {
+    const arr = LINES[key];
+    // 運勢の位置に対応する文章の位置を中心に、近い順の候補から選ぶ
+    const center = Math.round((levelIdx / (FORTUNES.length - 1)) * (arr.length - 1));
+    const order = arr.map((_, i) => i).sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+    // 中心に近い7件から、前回と同じ文章だけを除いてランダムに選ぶ
+    let pool = order.slice(0, 7).filter(i => i !== lastPick[key]);
+    if (!pool.length) pool = order.filter(i => i !== lastPick[key]);
+    const idx = pool[Math.floor(Math.random() * pool.length)];
+    lastPick[key] = idx;
+    return arr[idx];
+  }
+
+  function draw() {
+    if (drawing) return;
+    drawing = true;
+    drawBtn.disabled = true;
+    paper.classList.remove('show');
+    slip.classList.remove('pop');
+    cylWrap.classList.add('shaking');
+    setTimeout(() => {
+      cylWrap.classList.remove('shaking');
+      const idx = pickFortune();
+      const f = FORTUNES[idx];
+      // 紙がポンッと飛び出す
+      slipText.textContent = f.name;
+      slip.classList.toggle('bad', f.bad);
+      void slip.offsetWidth; // アニメーションを確実に再生
+      slip.classList.add('pop');
+      setTimeout(() => {
+        fortuneEl.textContent = f.name;
+        fortuneEl.classList.toggle('bad', f.bad);
+        rowsEl.innerHTML = KEYS.map(k =>
+          '<div class="row"><div class="k">' + k + '</div><div>' + pickLine(k, idx) + '</div></div>'
+        ).join('');
+        paper.classList.add('show');
+        draws++;
+        countEl.textContent = '今日引いた回数：' + draws + '回';
+        drawBtn.disabled = false;
+        drawBtn.textContent = 'もう一度引く';
+        drawing = false;
+      }, 600);
+    }, 950);
+  }
+
+  drawBtn.addEventListener('click', draw);
+  cylWrap.addEventListener('click', draw);
+  document.getElementById('againBtn').addEventListener('click', draw);
+</script>
+</body>
+</html>
