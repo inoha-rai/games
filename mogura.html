@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>モグラたたき</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(180deg, #87ceeb 0%, #b8e6a0 55%, #8bc34a 100%);
+    min-height: 100vh; color: #2e4a1a;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 1.5rem; margin: 8px 0 4px; text-shadow: 0 1px 0 #fff8; }
+  .sub { font-size: .85rem; margin-bottom: 12px; }
+  .panel {
+    display: flex; gap: 8px; width: 100%; max-width: 400px; margin-bottom: 12px;
+  }
+  .stat {
+    flex: 1; background: rgba(255,255,255,.75); border-radius: 10px;
+    padding: 6px 4px; text-align: center;
+  }
+  .stat .label { font-size: .68rem; opacity: .75; }
+  .stat .value { font-size: 1.2rem; font-weight: bold; }
+  .combo {
+    text-align: center; font-size: 1.05rem; font-weight: bold; color: #d35400;
+    min-height: 1.4em; margin-bottom: 6px;
+  }
+  .field {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    width: 100%; max-width: 400px;
+    background: linear-gradient(180deg, #a9744f, #8d5a34);
+    border-radius: 20px; padding: 16px;
+    box-shadow: inset 0 4px 14px rgba(0,0,0,.35), 0 10px 24px rgba(0,0,0,.25);
+  }
+  .hole {
+    position: relative; aspect-ratio: 1 / 1; border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 60%, #3a2413 55%, #5a3a1e 80%, #77512c 100%);
+    overflow: hidden; cursor: pointer; user-select: none;
+    box-shadow: inset 0 6px 10px rgba(0,0,0,.55);
+  }
+  .mole {
+    position: absolute; left: 0; right: 0; bottom: -8%;
+    text-align: center; font-size: 3rem; line-height: 1;
+    transform: translateY(110%);
+    transition: transform .12s ease-out;
+    pointer-events: none;
+  }
+  .hole.up .mole { transform: translateY(0); }
+  .hole.hit .mole { transform: translateY(0) scale(1.25) rotate(-8deg); }
+  .score-pop {
+    position: absolute; left: 50%; top: 8%;
+    transform: translateX(-50%);
+    font-weight: bold; font-size: 1.05rem; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+    animation: popUp .6s ease-out forwards; pointer-events: none; white-space: nowrap;
+  }
+  @keyframes popUp {
+    from { opacity: 1; margin-top: 0; }
+    to { opacity: 0; margin-top: -26px; }
+  }
+  #startBtn {
+    margin-top: 16px; border: none; cursor: pointer;
+    padding: 14px 42px; border-radius: 999px;
+    background: linear-gradient(180deg, #ff9d45, #f06400);
+    color: #fff; font-size: 1.15rem; font-weight: bold;
+    box-shadow: 0 6px 0 #b34a00, 0 10px 20px rgba(0,0,0,.3);
+  }
+  #startBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #b34a00; }
+  #startBtn:disabled { filter: grayscale(.5) brightness(.85); cursor: default; }
+  .message { margin-top: 12px; font-weight: bold; text-align: center; min-height: 1.4em; }
+  .rules {
+    width: 100%; max-width: 400px; margin-top: 14px;
+    background: rgba(255,255,255,.6); border-radius: 14px; padding: 10px 16px;
+    font-size: .86rem; line-height: 1.9;
+  }
+  .rules .row { display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+  <h1>🔨 モグラたたき</h1>
+  <div class="sub">30秒で何点取れるかな？ 星モグラは高得点、爆弾は踏まないで！</div>
+
+  <div class="panel">
+    <div class="stat"><div class="label">スコア</div><div class="value" id="score">0</div></div>
+    <div class="stat"><div class="label">残り時間</div><div class="value" id="time">30</div></div>
+    <div class="stat"><div class="label">ベスト</div><div class="value" id="best">0</div></div>
+  </div>
+  <div class="combo" id="combo"></div>
+
+  <div class="field" id="field"></div>
+
+  <button id="startBtn">▶ スタート</button>
+  <div class="message" id="message">スタートを押してね</div>
+
+  <div class="rules">
+    <div class="row"><span>🐹 ふつうのモグラ</span><span>+10点</span></div>
+    <div class="row"><span>⭐ 星モグラ（レア）</span><span>+30点</span></div>
+    <div class="row"><span>💣 爆弾</span><span>−20点＆コンボ消滅</span></div>
+    <div class="row"><span>🔥 コンボ</span><span>連続ヒットで5ごとに+ボーナス</span></div>
+    <div class="row"><span>⏩ スピード</span><span>時間が減るほど速くなるよ</span></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  var GAME_TIME = 30;
+  var field = document.getElementById("field");
+  var scoreEl = document.getElementById("score");
+  var timeEl = document.getElementById("time");
+  var bestEl = document.getElementById("best");
+  var comboEl = document.getElementById("combo");
+  var msgEl = document.getElementById("message");
+  var startBtn = document.getElementById("startBtn");
+
+  var holes = [];
+  for (var i = 0; i < 9; i++) {
+    var h = document.createElement("div");
+    h.className = "hole";
+    var m = document.createElement("div");
+    m.className = "mole";
+    m.textContent = "🐹";
+    h.appendChild(m);
+    field.appendChild(h);
+    holes.push({ el: h, mole: m, up: false, kind: null, timer: null });
+  }
+
+  var best = 0;
+  try { best = parseInt(localStorage.getItem("mogura_best_v1") || "0", 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+
+  var playing = false, score = 0, combo = 0, timeLeft = GAME_TIME;
+  var spawnTimer = null, clockTimer = null, startAt = 0;
+
+  function render() {
+    scoreEl.textContent = score;
+    timeEl.textContent = Math.max(0, Math.ceil(timeLeft));
+    comboEl.textContent = combo >= 2 ? "🔥 " + combo + "コンボ！" : "";
+  }
+
+  function kindFor() {
+    var r = Math.random();
+    if (r < 0.08) return "bomb";
+    if (r < 0.20) return "gold";
+    return "normal";
+  }
+  var FACE = { normal: "🐹", gold: "⭐🐹", bomb: "💣" };
+  var POINTS = { normal: 10, gold: 30, bomb: -20 };
+
+  function hideHole(h) {
+    h.up = false; h.kind = null;
+    h.el.classList.remove("up", "hit");
+    if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+  }
+
+  function spawn() {
+    if (!playing) return;
+    var empty = holes.filter(function (h) { return !h.up; });
+    if (empty.length) {
+      var h = empty[Math.floor(Math.random() * empty.length)];
+      var kind = kindFor();
+      h.up = true; h.kind = kind;
+      h.mole.textContent = FACE[kind];
+      h.el.classList.add("up");
+      // 終盤ほど表示時間が短い（速くなる）
+      var elapsed = (Date.now() - startAt) / 1000;
+      var stay = Math.max(480, 950 - elapsed * 16);
+      h.timer = setTimeout(function () { hideHole(h); }, stay);
+    }
+    // 次の出現間隔も終盤ほど短く
+    var elapsed2 = (Date.now() - startAt) / 1000;
+    var gap = Math.max(260, 620 - elapsed2 * 14);
+    spawnTimer = setTimeout(spawn, gap * (0.6 + Math.random() * 0.7));
+  }
+
+  function popScore(h, text) {
+    var s = document.createElement("div");
+    s.className = "score-pop";
+    s.textContent = text;
+    h.el.appendChild(s);
+    setTimeout(function () { s.remove(); }, 650);
+  }
+
+  holes.forEach(function (h) {
+    h.el.addEventListener("pointerdown", function () {
+      if (!playing || !h.up) return;
+      var kind = h.kind;
+      if (kind === "bomb") {
+        score = Math.max(0, score + POINTS.bomb);
+        combo = 0;
+        popScore(h, "💥 −20");
+        msgEl.textContent = "爆弾踏んじゃった…！";
+      } else {
+        combo++;
+        var pts = POINTS[kind];
+        var bonus = (combo % 5 === 0) ? 10 : 0; // 5コンボごとに+10
+        score += pts + bonus;
+        popScore(h, "+" + (pts + bonus));
+        if (bonus) msgEl.textContent = combo + "コンボボーナス +10！";
+      }
+      h.el.classList.add("hit");
+      var target = h;
+      setTimeout(function () { hideHole(target); }, 130);
+      render();
+    });
+  });
+
+  function endGame() {
+    playing = false;
+    if (spawnTimer) clearTimeout(spawnTimer);
+    if (clockTimer) clearInterval(clockTimer);
+    holes.forEach(hideHole);
+    startBtn.disabled = false;
+    startBtn.textContent = "▶ もう一回";
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem("mogura_best_v1", String(best)); } catch (e) {}
+      bestEl.textContent = best;
+      msgEl.textContent = "🏆 ベスト更新！ " + score + "点！すごい！";
+    } else {
+      msgEl.textContent = "おつかれさま！ " + score + "点だったよ（ベスト " + best + "点）";
+    }
+    render();
+  }
+
+  function startGame() {
+    if (playing) return;
+    playing = true; score = 0; combo = 0; timeLeft = GAME_TIME;
+    startAt = Date.now();
+    holes.forEach(hideHole);
+    startBtn.disabled = true;
+    msgEl.textContent = "がんばって！";
+    render();
+    spawn();
+    clockTimer = setInterval(function () {
+      timeLeft = GAME_TIME - (Date.now() - startAt) / 1000;
+      if (timeLeft <= 0) { timeLeft = 0; render(); endGame(); }
+      else render();
+    }, 100);
+  }
+
+  startBtn.addEventListener("click", startGame);
+  render();
+})();
+</script>
+</body>
+</html>
