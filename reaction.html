@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>反射神経テスト｜NPC対戦つき</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #10131a; color: #f2f4f8;
+    display: flex; justify-content: center;
+  }
+  .wrap { width: 100%; max-width: 560px; }
+  h1 { font-size: 22px; text-align: center; margin: 6px 0 2px; }
+  .sub { text-align: center; color: #9aa3b2; font-size: 13px; margin-bottom: 14px; }
+
+  /* モード切り替えタブ */
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tab {
+    flex: 1; padding: 10px; border-radius: 10px; border: 2px solid #2c3342;
+    background: #1a1f2b; color: #cdd5e0; font-size: 15px; font-weight: bold; cursor: pointer;
+  }
+  .tab.active { border-color: #ffd166; color: #ffd166; background: #262032; }
+
+  /* 難易度（NPC対戦のときだけ表示） */
+  .diffs { display: none; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .diffs.show { display: flex; }
+  .diff {
+    flex: 1 1 22%; padding: 8px 4px; border-radius: 10px; border: 2px solid #2c3342;
+    background: #1a1f2b; color: #cdd5e0; font-size: 13px; font-weight: bold; cursor: pointer;
+    text-align: center; line-height: 1.35;
+  }
+  .diff small { display: block; font-weight: normal; color: #9aa3b2; font-size: 11px; }
+  .diff.active { border-color: #ef476f; color: #fff; background: #3a1f2c; }
+  .diff.active small { color: #f5b8c8; }
+
+  /* スコアボード（NPC対戦） */
+  .score {
+    display: none; justify-content: space-between; align-items: center;
+    background: #1a1f2b; border: 1px solid #2c3342; border-radius: 10px;
+    padding: 8px 14px; margin-bottom: 10px; font-size: 15px;
+  }
+  .score.show { display: flex; }
+  .score .big { font-size: 22px; font-weight: bold; }
+  .score .npc-name { color: #f5b8c8; font-weight: bold; }
+
+  /* タップするステージ */
+  #stage {
+    border-radius: 16px; min-height: 260px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; padding: 24px 16px; cursor: pointer; user-select: none;
+    transition: background 0.08s; border: 3px solid #2c3342;
+    background: #232936;
+  }
+  #stage.wait { background: #8d2f3f; border-color: #ef476f; }
+  #stage.go { background: #1f9d63; border-color: #2ee6a8; }
+  #stageMain { font-size: 30px; font-weight: bold; line-height: 1.4; pointer-events: none; }
+  #stageSub { font-size: 15px; color: rgba(255,255,255,0.85); margin-top: 8px; pointer-events: none; line-height: 1.6; }
+
+  /* 結果表示エリア */
+  .panel {
+    background: #1a1f2b; border: 1px solid #2c3342; border-radius: 10px;
+    padding: 12px 14px; margin-top: 12px; font-size: 14px; line-height: 1.7;
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 6px; color: #ffd166; }
+  .comment { color: #f5b8c8; font-weight: bold; }
+  .diffms { color: #2ee6a8; font-weight: bold; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .chip { background: #262c3a; border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+  .rank { font-size: 18px; font-weight: bold; color: #ffd166; }
+
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  button.act {
+    flex: 1; padding: 12px; border: none; border-radius: 10px;
+    background: #2c3342; color: #f2f4f8; font-size: 14px; font-weight: bold; cursor: pointer;
+  }
+  .note { color: #9aa3b2; font-size: 12px; text-align: center; margin-top: 12px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚡ 反射神経テスト</h1>
+  <div class="sub">緑になった瞬間にタップ！　ソロ測定とNPC対戦の2モード</div>
+
+  <!-- モード切り替え -->
+  <div class="tabs">
+    <button class="tab active" id="tabSolo">🧍 ソロ測定</button>
+    <button class="tab" id="tabBattle">⚔️ NPC対戦</button>
+  </div>
+
+  <!-- 難易度＝対戦相手（NPC対戦モードのみ） -->
+  <div class="diffs" id="diffs">
+    <button class="diff active" data-diff="0">かんたん<small>🐢 カメ吉</small></button>
+    <button class="diff" data-diff="1">ふつう<small>🐱 ミケ</small></button>
+    <button class="diff" data-diff="2">つよい<small>🏃 ハヤテ</small></button>
+    <button class="diff" data-diff="3">おに<small>👹 ピカリン</small></button>
+  </div>
+
+  <!-- スコアボード（NPC対戦モードのみ） -->
+  <div class="score" id="score">
+    <span>あなた <span class="big" id="scoreYou">0</span></span>
+    <span id="roundInfo">先に3点取った方の勝ち</span>
+    <span><span class="big" id="scoreNpc">0</span> <span class="npc-name" id="scoreNpcName">カメ吉</span></span>
+  </div>
+
+  <!-- タップエリア -->
+  <div id="stage">
+    <div id="stageMain">タップでスタート</div>
+    <div id="stageSub">押すと赤くなるよ。緑になった瞬間にタップ！<br>緑の前に押すとフライングになるよ</div>
+  </div>
+
+  <!-- 結果パネル -->
+  <div class="panel" id="panel">
+    <h2>📊 記録</h2>
+    <div id="panelBody">まだ記録がないよ。まずはソロ測定で自分の速さを測ってみよう。</div>
+  </div>
+
+  <div class="row">
+    <button class="act" id="resetBtn">🔄 リセット</button>
+  </div>
+
+  <div class="note">
+    記録はこの端末にだけ保存されます（localStorage）。<br>
+    人間の平均はだいたい250〜300msくらいだよ。
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ===== 反射神経テスト =====
+   モード1：ソロ測定（5回測って平均とランク）
+   モード2：NPC対戦（緑になったらNPCと早押し勝負、先に3点で勝ち）
+   難易度4つ＝NPCの速さとキャラが変わる */
+
+// ---- 対戦相手（NPC）の定義：名前・反応速度の範囲・セリフ ----
+const NPCS = [
+  { name: "カメ吉", emoji: "🐢", min: 430, max: 580,
+    winLines: ["カメ吉「ゆっくりでも勝てるもんだなぁ」", "カメ吉「あれ、勝っちゃった」"],
+    loseLines: ["カメ吉「速いなぁ…マイペースが一番なのに」", "カメ吉「次は本気出すぞ〜（たぶん）」"] },
+  { name: "ミケ", emoji: "🐱", min: 325, max: 440,
+    winLines: ["ミケ「にゃーん、猫の反射神経なめんなよ」", "ミケ「その調子じゃ魚は取れないにゃ」"],
+    loseLines: ["ミケ「にゃっ！？　今のはまぐれにゃ」", "ミケ「次は爪とぎしてから挑むにゃ」"] },
+  { name: "ハヤテ", emoji: "🏃", min: 248, max: 335,
+    winLines: ["ハヤテ「陸上部の本気、見たか！」", "ハヤテ「スタートダッシュは毎日練習してるんでね」"],
+    loseLines: ["ハヤテ「速い…！　いいライバルができたな」", "ハヤテ「次は負けない。もう一周走ってくる！」"] },
+  { name: "ピカリン", emoji: "👹", min: 188, max: 268,
+    winLines: ["ピカリン「フハハ、稲妻より速い者はおらぬ」", "ピカリン「その程度では魔王には届かぬぞ」"],
+    loseLines: ["ピカリン「な、なんと…我が稲妻を超えるとは」", "ピカリン「認めよう、そなたの反射は本物だ」"] },
+];
+
+// ---- 状態 ----
+let mode = "solo";          // "solo" | "battle"
+let diffIndex = 0;          // 難易度（NPCの番号）
+let phase = "idle";         // idle / waiting / go / between
+let waitTimer = null;       // 緑になるまでのタイマー
+let npcTimer = null;        // NPCがタップするタイマー
+let goTime = 0;             // 緑になった時刻
+let npcPlanned = 0;         // このラウンドのNPCの反応速度（抽選値）
+
+// ソロ測定用
+let soloTimes = [];         // 測った記録（最大5回）
+
+// NPC対戦用
+let scoreYou = 0, scoreNpc = 0;
+
+// 勝利に必要な点数：おに（ピカリン）だけ2点先取、他は3点先取（2026-11-16 本人指定）
+function targetScore() { return diffIndex === 3 ? 2 : 3; }
+
+// ---- 要素の取得 ----
+const stage = document.getElementById("stage");
+const stageMain = document.getElementById("stageMain");
+const stageSub = document.getElementById("stageSub");
+const panelBody = document.getElementById("panelBody");
+const diffsEl = document.getElementById("diffs");
+const scoreEl = document.getElementById("score");
+const scoreYouEl = document.getElementById("scoreYou");
+const scoreNpcEl = document.getElementById("scoreNpc");
+const scoreNpcNameEl = document.getElementById("scoreNpcName");
+const roundInfoEl = document.getElementById("roundInfo");
+
+// ---- 記録の保存（ベスト） ----
+function loadBest() {
+  try { return JSON.parse(localStorage.getItem("reaction_best") || "{}"); }
+  catch (e) { return {}; }
+}
+function saveBest(b) {
+  try { localStorage.setItem("reaction_best", JSON.stringify(b)); } catch (e) {}
+}
+function bestText() {
+  const b = loadBest();
+  const parts = [];
+  if (b.bestSingle) parts.push("最速1回：" + b.bestSingle + "ms");
+  if (b.bestAvg) parts.push("ベスト平均：" + b.bestAvg + "ms");
+  return parts.length ? "🏆 保存中のベスト記録（" + parts.join(" ／ ") + "）" : "";
+}
+
+// ---- 画面表示のヘルパー ----
+function setStage(cls, main, sub) {
+  stage.className = cls;
+  stageMain.innerHTML = main;
+  stageSub.innerHTML = sub;
+}
+function clearTimers() {
+  if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+  if (npcTimer) { clearTimeout(npcTimer); npcTimer = null; }
+}
+function rand(min, max) { return Math.floor(min + Math.random() * (max - min + 1)); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// ---- 共通：合図待ち開始 ----
+function startWait() {
+  clearTimers();
+  phase = "waiting";
+  setStage("wait", "🔴 待って…", "緑になるまで、じっと待つ…<br>先に押したらフライングだよ");
+  // 1.2〜3.8秒のランダムで緑になる
+  waitTimer = setTimeout(turnGreen, rand(1200, 3800));
+}
+function turnGreen() {
+  phase = "go";
+  goTime = performance.now();
+  setStage("go", "🟢 今だ、タップ！", "");
+  if (mode === "battle") {
+    // NPCの反応速度を抽選して、その時間にNPCがタップする
+    const npc = NPCS[diffIndex];
+    npcPlanned = rand(npc.min, npc.max);
+    npcTimer = setTimeout(npcTapsFirst, npcPlanned);
+  }
+}
+
+// ---- ソロ測定 ----
+function soloTapInGo() {
+  const t = Math.round(performance.now() - goTime);
+  soloTimes.push(t);
+  // ベスト（最速1回）を更新
+  const b = loadBest();
+  if (!b.bestSingle || t < b.bestSingle) { b.bestSingle = t; saveBest(b); }
+  phase = "between";
+  if (soloTimes.length >= 5) {
+    // 5回終わったら結果発表
+    const avg = Math.round(soloTimes.reduce((a, c) => a + c, 0) / soloTimes.length);
+    const best = Math.min.apply(null, soloTimes);
+    if (!b.bestAvg || avg < b.bestAvg) { b.bestAvg = avg; saveBest(b); }
+    setStage("", "🎉 測定おわり！", "平均 " + avg + "ms ／ 最速 " + best + "ms<br>タップでもう一度測れるよ");
+    panelBody.innerHTML =
+      "平均：<span class='rank'>" + avg + "ms</span>　ランク：<span class='rank'>" + rankOf(avg) + "</span><br>" +
+      "5回の記録：" + soloTimes.map(function (x) { return x + "ms"; }).join("、") + "<br>" + bestText();
+    soloTimes = [];
+  } else {
+    setStage("", t + " ms！", (soloTimes.length) + "回目おわり。あと" + (5 - soloTimes.length) + "回。<br>タップで次の測定へ");
+    panelBody.innerHTML =
+      "今の記録：" + t + "ms<br>ここまで：" +
+      "<span class='chips'>" + soloTimes.map(function (x) { return "<span class='chip'>" + x + "ms</span>"; }).join("") + "</span><br>" + bestText();
+  }
+}
+function rankOf(avg) {
+  if (avg <= 200) return "⚡ 神速";
+  if (avg <= 240) return "🏆 プロ級";
+  if (avg <= 280) return "💪 なかなか速い";
+  if (avg <= 330) return "🙂 ふつう";
+  if (avg <= 400) return "🐌 ゆっくりめ";
+  return "🐢 のんびり屋さん";
+}
+
+// ---- NPC対戦 ----
+function npcTapsFirst() {
+  if (phase !== "go") return;
+  phase = "between";
+  const npc = NPCS[diffIndex];
+  scoreNpc++;
+  updateScore();
+  const npcMs = Math.round(performance.now() - goTime);
+  setStage("", npc.emoji + " " + npc.name + "の勝ち…", npc.name + "：" + npcMs + "ms<br>タップで次のラウンドへ");
+  let html = "<span class='comment'>" + pick(npc.winLines) + "</span><br>" +
+    "あなたは間に合わなかった…（" + npc.name + "：" + npcMs + "ms）";
+  panelBody.innerHTML = html;
+  checkMatchEnd();
+}
+function battleTapInGo() {
+  const t = Math.round(performance.now() - goTime);
+  clearTimers(); // NPCより先に押せたのでNPCのタイマーを止める
+  phase = "between";
+  const npc = NPCS[diffIndex];
+  scoreYou++;
+  updateScore();
+  const diffMs = npcPlanned - t;
+  setStage("", "🎉 あなたの勝ち！", "あなた：" + t + "ms ／ " + npc.name + "：" + npcPlanned + "ms<br>タップで次のラウンドへ");
+  let html = "<span class='comment'>" + pick(npc.loseLines) + "</span><br>" +
+    "あなた：" + t + "ms ／ " + npc.name + "：" + npcPlanned + "ms";
+  if (diffMs <= 30) html += "<br><span class='diffms'>あと" + diffMs + "ms差のギリギリ勝負だった！</span>";
+  panelBody.innerHTML = html;
+  checkMatchEnd();
+}
+function checkMatchEnd() {
+  const npc = NPCS[diffIndex];
+  const target = targetScore();
+  if (scoreYou >= target || scoreNpc >= target) {
+    phase = "idle";
+    if (scoreYou >= target) {
+      setStage("", "🏆 試合勝利！", npc.name + "に勝った！　タップで再戦できるよ");
+      panelBody.innerHTML = "<span class='rank'>🏆 " + npc.name + "に勝利！</span><br>" +
+        "<span class='comment'>" + pick(npc.loseLines) + "</span><br>スコア " + scoreYou + " - " + scoreNpc;
+    } else {
+      setStage("", "💦 試合敗北…", "タップでもう一度挑戦できるよ");
+      panelBody.innerHTML = "<span class='rank'>💦 " + npc.name + "の勝ち</span><br>" +
+        "<span class='comment'>" + pick(npc.winLines) + "</span><br>スコア " + scoreYou + " - " + scoreNpc;
+    }
+    scoreYou = 0; scoreNpc = 0;
+    updateScore();
+  }
+}
+function updateScore() {
+  scoreYouEl.textContent = scoreYou;
+  scoreNpcEl.textContent = scoreNpc;
+  scoreNpcNameEl.textContent = NPCS[diffIndex].name;
+  const t = targetScore();
+  roundInfoEl.textContent = (scoreYou === t - 1 || scoreNpc === t - 1) ? "マッチポイント！" : "先に" + t + "点取った方の勝ち";
+}
+
+// ---- フライング ----
+function falseStart() {
+  clearTimers();
+  phase = "between";
+  if (mode === "battle") {
+    const npc = NPCS[diffIndex];
+    scoreNpc++;
+    updateScore();
+    setStage("", "⚠️ フライング！", "緑の前に押しちゃった。このラウンドは" + npc.name + "の点。<br>タップで次のラウンドへ");
+    panelBody.innerHTML = "<span class='comment'>" + npc.name + "「おっと、焦ったな」</span><br>フライングは相手の点になるよ。深呼吸して待とう。";
+    checkMatchEnd();
+  } else {
+    setStage("", "⚠️ フライング！", "緑になる前に押しちゃった。この回はノーカウント。<br>タップでもう一度");
+    panelBody.innerHTML = "フライングは記録に入らないよ。緑になるまでじっと待つのがコツ。";
+  }
+}
+
+// ---- ステージのタップ処理（状態で分岐） ----
+stage.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  if (phase === "waiting") { falseStart(); return; }
+  if (phase === "go") {
+    if (mode === "solo") soloTapInGo(); else battleTapInGo();
+    return;
+  }
+  // idle / between のときは次の開始
+  startWait();
+});
+
+// ---- モード切り替え ----
+function setMode(m) {
+  mode = m;
+  clearTimers();
+  phase = "idle";
+  soloTimes = [];
+  scoreYou = 0; scoreNpc = 0;
+  document.getElementById("tabSolo").classList.toggle("active", m === "solo");
+  document.getElementById("tabBattle").classList.toggle("active", m === "battle");
+  diffsEl.classList.toggle("show", m === "battle");
+  scoreEl.classList.toggle("show", m === "battle");
+  if (m === "solo") {
+    setStage("", "タップでスタート", "5回測って平均を出すよ。緑になった瞬間にタップ！");
+    panelBody.innerHTML = "ソロ測定：5回の平均でランクが決まるよ。<br>" + (bestText() || "まだベスト記録はないよ。");
+  } else {
+    updateScore();
+    const npc = NPCS[diffIndex];
+    setStage("", "タップで対戦スタート", "相手は " + npc.emoji + " " + npc.name + "。緑になったら相手より速くタップ！");
+    panelBody.innerHTML = "NPC対戦：先に" + targetScore() + "点取った方の勝ち（おにのピカリンだけ2点先取）。フライングは相手の点になるよ。<br>難易度ボタンで相手を変えられるよ。";
+  }
+}
+document.getElementById("tabSolo").addEventListener("click", function () { setMode("solo"); });
+document.getElementById("tabBattle").addEventListener("click", function () { setMode("battle"); });
+
+// ---- 難易度（相手）の切り替え ----
+diffsEl.querySelectorAll(".diff").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    diffIndex = parseInt(btn.getAttribute("data-diff"), 10);
+    diffsEl.querySelectorAll(".diff").forEach(function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+    // 対戦中だったらリセットして新しい相手で仕切り直し
+    clearTimers();
+    phase = "idle";
+    scoreYou = 0; scoreNpc = 0;
+    updateScore();
+    const npc = NPCS[diffIndex];
+    setStage("", "タップで対戦スタート", "相手は " + npc.emoji + " " + npc.name + "（だいたい" + npc.min + "〜" + npc.max + "ms）。<br>緑になったら相手より速くタップ！");
+    panelBody.innerHTML = "相手を " + npc.name + " に変えたよ。先に" + targetScore() + "点取った方の勝ち" + (diffIndex === 3 ? "（ピカリン戦は2点先取の特別ルール）" : "") + "。";
+  });
+});
+
+// ---- リセットボタン ----
+document.getElementById("resetBtn").addEventListener("click", function () { setMode(mode); });
+
+// 初期表示
+panelBody.innerHTML = "ソロ測定：5回の平均でランクが決まるよ。<br>" + (bestText() || "まだベスト記録はないよ。まずは測ってみよう。");
+</script>
+</body>
+</html>
