@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>数当てゲーム</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+         background:#eef4fb; color:#22314a; padding:14px; }
+  .wrap { max-width:520px; margin:0 auto; }
+  h1 { font-size:22px; text-align:center; margin:6px 0 4px; }
+  .sub { text-align:center; color:#5a6c8c; font-size:13px; margin-bottom:12px; }
+  .card { background:#fff; border-radius:16px; padding:14px; margin-bottom:12px;
+          box-shadow:0 2px 8px rgba(60,90,140,.10); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  button { font-family:inherit; border:none; border-radius:999px; padding:10px 16px;
+           background:#e3ecf9; color:#22314a; font-size:15px; cursor:pointer; }
+  button:active { transform:scale(.97); }
+  button.primary { background:#3b7ddb; color:#fff; font-weight:bold; font-size:17px; padding:12px 22px; }
+  button.on { background:#3b7ddb; color:#fff; font-weight:bold; }
+  button:disabled { opacity:.45; }
+  .modebtn { flex:1; font-size:15px; padding:11px 6px; }
+  .msg { min-height:26px; font-size:17px; text-align:center; font-weight:bold; padding:4px 0; }
+  .big { font-size:21px; }
+  .chara { text-align:center; font-size:14px; color:#8a5a8e; min-height:20px; }
+  .escape-note { text-align:center; font-size:13px; color:#c2703d; min-height:18px; }
+  .rangebar { position:relative; height:26px; background:#eef2f8; border-radius:999px; overflow:hidden; margin:8px 0 4px; }
+  .rangebar .seg { position:absolute; top:0; bottom:0; background:linear-gradient(90deg,#7db4f2,#3b7ddb);
+                   border-radius:999px; transition:left .3s, width .3s; }
+  .range-labels { display:flex; justify-content:space-between; font-size:12px; color:#5a6c8c; }
+  .range-now { text-align:center; font-size:14px; margin-top:2px; }
+  .guessrow { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  input[type=number] { font-family:inherit; font-size:22px; width:130px; text-align:center;
+           padding:10px; border:2px solid #c9d8ee; border-radius:12px; }
+  .stats { display:flex; gap:14px; justify-content:center; font-size:14px; color:#40506b; flex-wrap:wrap; }
+  .hist { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { border-radius:999px; padding:5px 11px; font-size:14px; background:#eef2f8; }
+  .chip.up { background:#fdeeda; }
+  .chip.down { background:#e2f0fd; }
+  .chip.hit { background:#3b7ddb; color:#fff; font-weight:bold; }
+  .chip.cpu { background:#e8e2f7; }
+  .chip.cpuhit { background:#7a5fd0; color:#fff; font-weight:bold; }
+  .note { font-size:12px; color:#7a8aa5; line-height:1.7; }
+  .result { text-align:center; font-size:19px; font-weight:bold; color:#2f6fd0; min-height:28px; }
+  .pop { animation:pop .35s ease; display:inline-block; }
+  @keyframes pop { 0%{transform:scale(.6);} 60%{transform:scale(1.15);} 100%{transform:scale(1);} }
+  /* ドキドキ演出：とても近いときにカードがピンクに鼓動する */
+  .dokidoki { animation:doki 0.9s ease-in-out infinite; }
+  @keyframes doki { 0%,100%{ box-shadow:0 0 0 0 rgba(240,110,160,.0);} 50%{ box-shadow:0 0 22px 4px rgba(240,110,160,.55);} }
+  .propgrid { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .propgrid button { font-size:14px; padding:9px 12px; }
+  .bigguess { text-align:center; font-size:52px; font-weight:bold; color:#2f6fd0; padding:6px 0; }
+  #confetti { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:50; }
+  .confetti-piece { position:absolute; top:-16px; width:9px; height:14px; border-radius:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔢 数当てゲーム</h1>
+  <div class="sub">数字を当てるゲーム。モードと捻り（ひねり）を選んで遊ぼう</div>
+
+  <div class="card" style="padding:10px">
+    <div class="row" id="modeRow">
+      <button class="modebtn on" data-mode="normal">🎯 通常</button>
+      <button class="modebtn" data-mode="vs">🤖 CPU対戦</button>
+    </div>
+  </div>
+
+  <!-- ===== 通常モード ===== -->
+  <div id="panel-normal">
+    <div class="card" id="nCard">
+      <div class="row" style="justify-content:center" id="nDiffRow">
+        <button data-diff="easy">かんたん（1〜50）</button>
+        <button data-diff="normal" class="on">ふつう（1〜100）</button>
+        <button data-diff="hard">むずかしい（1〜500）</button>
+      </div>
+      <div class="row" style="justify-content:center; margin-top:8px" id="lieRow">
+        <button data-lie="off" class="on">🤥 嘘ヒント：なし</button>
+        <button data-lie="on">🤥 嘘ヒント：あり</button>
+      </div>
+      <div class="note" style="text-align:center">「あり」を選ぶと、そのゲームのどれか1回だけ大小ヒントが逆になるよ。知ってて遊ぶ人向けの捻りだよ</div>
+      <div class="row" style="justify-content:center; margin-top:8px" id="charaRow">
+        <button data-chara="normal" class="on">キャラなし</button>
+        <button data-chara="tsundere">ツンデレ</button>
+        <button data-chara="ouen">応援お姉さん</button>
+        <button data-chara="cool">クール</button>
+      </div>
+
+      <div class="msg" id="nMsg">数字を入力して「当てる！」を押してね</div>
+      <div class="chara" id="nChara"></div>
+
+      <div class="rangebar"><div class="seg" id="nSeg"></div></div>
+      <div class="range-labels"><span id="nLblMin">1</span><span id="nLblMax">100</span></div>
+      <div class="range-now">残りの候補：<b id="nRangeNow">1 〜 100</b>（<span id="nRemain">100</span>通り）</div>
+
+      <div class="guessrow">
+        <input type="number" id="nInput" inputmode="numeric" placeholder="数字">
+        <button class="primary" id="nGuessBtn">当てる！</button>
+      </div>
+
+      <div class="stats" style="margin-top:10px">
+        <span>試行：<b id="nTries">0</b>回</span>
+        <span>ベスト：<b id="nBest">―</b></span>
+        <span id="nBestNote" class="note"></span>
+      </div>
+      <div class="result" id="nResult"></div>
+
+      <div class="row" style="justify-content:center; margin-top:6px">
+        <button id="nRestart">🔄 最初から</button>
+        <button id="nGiveup">🏳️ ギブアップ</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <b>🔍 性質ヒント</b>（残りポイント：<b id="nPoints">3</b>）
+      <div class="propgrid" id="nPropGrid">
+        <button data-prop="parity">偶数・奇数（1pt）</button>
+        <button data-prop="mul3">3の倍数？（1pt）</button>
+        <button data-prop="mul5">5の倍数？（1pt）</button>
+        <button data-prop="prime">素数？（1pt）</button>
+        <button data-prop="digit">下一桁（2pt）</button>
+      </div>
+      <div class="hist" id="nPropList"><span class="note">買ったヒントがここに出るよ。各ゲーム3ポイントまで</span></div>
+    </div>
+
+    <div class="card">
+      <b>これまでの予想</b>
+      <div class="hist" id="nHist"><span class="note">まだ予想してないよ</span></div>
+    </div>
+  </div>
+
+  <!-- ===== CPU対戦モード ===== -->
+  <div id="panel-vs" hidden>
+    <div class="card" id="vCard">
+      <div class="row" style="justify-content:center" id="vDiffRow">
+        <button data-diff="easy">かんたん（1〜50）</button>
+        <button data-diff="normal" class="on">ふつう（1〜100）</button>
+        <button data-diff="hard">むずかしい（1〜500）</button>
+      </div>
+      <div class="msg" id="vMsg">同じ答えをCPUと当て合うよ。先に当てた方が勝ち！</div>
+      <div class="chara" id="vCpuLine"></div>
+
+      <div class="rangebar"><div class="seg" id="vSeg"></div></div>
+      <div class="range-labels"><span id="vLblMin">1</span><span id="vLblMax">100</span></div>
+      <div class="range-now">残りの候補：<b id="vRangeNow">1 〜 100</b>（<span id="vRemain">100</span>通り）</div>
+
+      <div class="guessrow">
+        <input type="number" id="vInput" inputmode="numeric" placeholder="数字">
+        <button class="primary" id="vGuessBtn">当てる！</button>
+      </div>
+
+      <div class="stats" style="margin-top:10px">
+        <span>あなたの試行：<b id="vTries">0</b>回</span>
+        <span>対戦成績：<b id="vScore">0勝 0敗</b></span>
+      </div>
+      <div class="result" id="vResult"></div>
+
+      <div class="row" style="justify-content:center; margin-top:6px">
+        <button id="vRestart">🔄 最初から</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <b>対戦の流れ</b>（🧑＝あなた、🤖＝CPU）
+      <div class="hist" id="vHist"><span class="note">まだ予想してないよ</span></div>
+      <div class="note" style="margin-top:8px">ヒントは両方に公開。CPUも候補範囲を見て絞ってくるよ。あなたの予想のあとにCPUが予想するよ。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <b>あそび方メモ</b>
+    <div class="note">
+      ・通常：大小ヒント＋近さ（🔥差3以内／😊差10以内／🙂差25以内／🧊それ以上）。とても近いとカードがピンクにドキドキするよ。当たると紙吹雪！<br>
+      ・🔍性質ヒント：1ゲーム3ポイントまで買えるよ。<br>
+      ・🤥嘘ヒント：難易度みたいに自分で「なし／あり」を選ぶ設定。「あり」だとどれか1回のヒントが逆になるよ（ベスト記録は対象外）。<br>
+      ・🤖CPU対戦：同じ答えをCPUと当て合う勝負。ヒントは両方に公開だよ。
+    </div>
+  </div>
+</div>
+<div id="confetti"></div>
+
+<script>
+"use strict";
+/* ===== 共通 ===== */
+const DIFFS = {
+  easy:   { min: 1, max: 50,  label: "かんたん" },
+  normal: { min: 1, max: 100, label: "ふつう" },
+  hard:   { min: 1, max: 500, label: "むずかしい" },
+};
+const $ = id => document.getElementById(id);
+function warmth(diff) {
+  if (diff <= 3)  return "🔥 とても近い！";
+  if (diff <= 10) return "😊 近い";
+  if (diff <= 25) return "🙂 まあまあ";
+  return "🧊 遠い";
+}
+function isPrime(n) {
+  if (n < 2) return false;
+  for (let i = 2; i * i <= n; i++) if (n % i === 0) return false;
+  return true;
+}
+/* 紙吹雪（まりん案：当たった瞬間の演出） */
+function confettiBurst() {
+  const box = $("confetti");
+  const colors = ["#f06ea0", "#3b7ddb", "#ffd34d", "#6fce7e", "#b18cff"];
+  for (let i = 0; i < 42; i++) {
+    const p = document.createElement("div");
+    p.className = "confetti-piece";
+    p.style.left = Math.random() * 100 + "%";
+    p.style.background = colors[i % colors.length];
+    box.appendChild(p);
+    const dx = (Math.random() - 0.5) * 160;
+    const dy = window.innerHeight * (0.55 + Math.random() * 0.4);
+    const rot = (Math.random() - 0.5) * 720;
+    p.animate([
+      { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+      { transform: "translate(" + dx + "px," + dy + "px) rotate(" + rot + "deg)", opacity: 0.9 }
+    ], { duration: 1300 + Math.random() * 700, easing: "cubic-bezier(.2,.7,.3,1)" });
+    setTimeout(() => p.remove(), 2100);
+  }
+}
+/* キャラのセリフ（まりん案：ヒント役のキャラ付け） */
+const CHARAS = {
+  normal: null,
+  tsundere: { name: "ツンデレっ子", lines: {
+    start: ["べ、別にあんたのために数字を決めたわけじゃないんだから…当ててみなさいよ"],
+    up_far: ["全然違う！もっと上よ、上！", "上よ。…ほんとに分かってる？"],
+    up_close: ["か、かなり近いんじゃない…？", "近い…けど、もっと上。がんばりなさいよ"],
+    down_far: ["大きすぎ！もっと下よ", "下よ。行き過ぎだってば"],
+    down_close: ["近い…近いけど、もっと下", "あと少し下よ。…応援してないし"],
+    win: ["や、やるじゃない…！べ、別にすごいなんて思ってないんだから"],
+    giveup: ["あきらめるの…？ま、まあ、また挑戦しなさいよ"] } },
+  ouen: { name: "応援お姉さん", lines: {
+    start: ["いくよ！君ならきっと当てられる！"],
+    up_far: ["もっと上だよ！大きく狙っていこう！", "上だよ上！その勢い、いいよ！"],
+    up_close: ["近い近い！その調子、あと少しだよ！", "いいよいいよ、もっと上！あと少し！"],
+    down_far: ["もっと下だよ。落ち着いて、次いこう！", "下だよ。切り替えてがんばろ！"],
+    down_close: ["いい感じ、もっと下。あと少しだよ！", "近いよ！その読み、大好きだよ"],
+    win: ["やったー！すごいすごい、その読み大好きだよ！"],
+    giveup: ["おつかれさま。次は絶対当てようね"] } },
+  cool: { name: "クールさん", lines: {
+    start: ["…数字は決めた。当ててみせて"],
+    up_far: ["上だ。まだ遠い"],
+    up_close: ["上だ。…かなり近い"],
+    down_far: ["下だ。行き過ぎ"],
+    down_close: ["下だ。あと少し"],
+    win: ["…見事。当てたね"],
+    giveup: ["…また次だ"] } },
+};
+let charaKey = "normal";
+function charaLine(key) {
+  const c = CHARAS[charaKey];
+  if (!c) { $("nChara").textContent = ""; return; }
+  const arr = c.lines[key] || [];
+  if (!arr.length) return;
+  $("nChara").textContent = "💬 " + c.name + "「" + arr[Math.floor(Math.random() * arr.length)] + "」";
+}
+function bindDiffRow(rowId, cb) {
+  $(rowId).addEventListener("click", e => {
+    const b = e.target.closest("button[data-diff]");
+    if (!b) return;
+    document.querySelectorAll("#" + rowId + " button").forEach(x => x.classList.toggle("on", x === b));
+    cb(b.dataset.diff);
+  });
+}
+
+/* ===== 通常モード ===== */
+let nDiff = "normal";
+let answer = 0, tries = 0, over = false;
+let low = 1, high = 100, guessed = {};
+let points = 3, usedProps = {};
+let lieOn = false;              // 嘘ヒント：プレイヤーが選ぶ設定（難易度選択と同じ扱い）
+let gameLie = false, lieAt = -1, lieUsed = false;
+let best = {};
+try { best = JSON.parse(localStorage.getItem("kazuate_best_v1") || "{}"); } catch (e) { best = {}; }
+
+function nSetMsg(t, big) { const m = $("nMsg"); m.innerHTML = t; m.className = "msg" + (big ? " big" : ""); }
+
+function newGame() {
+  const d = DIFFS[nDiff];
+  answer = d.min + Math.floor(Math.random() * (d.max - d.min + 1));
+  tries = 0; over = false; guessed = {};
+  low = d.min; high = d.max;
+  gameLie = lieOn;
+  lieAt = gameLie ? 2 + Math.floor(Math.random() * 4) : -1;   // 2〜5回目のどれか
+  lieUsed = false;
+  points = 3; usedProps = {};
+  $("nPoints").textContent = "3";
+  document.querySelectorAll("#nPropGrid button").forEach(b => b.disabled = false);
+  $("nPropList").innerHTML = '<span class="note">買ったヒントがここに出るよ。各ゲーム3ポイントまで</span>';
+  $("nLblMin").textContent = d.min;
+  $("nLblMax").textContent = d.max;
+  $("nTries").textContent = "0";
+  $("nBest").textContent = best[nDiff] ? best[nDiff] + "回" : "―";
+  $("nBestNote").textContent = gameLie ? "（嘘ヒント中はベスト対象外）" : "";
+  $("nResult").textContent = "";
+  $("nHist").innerHTML = '<span class="note">まだ予想してないよ</span>';
+  $("nInput").value = "";
+  $("nGuessBtn").disabled = false;
+  $("nCard").classList.remove("dokidoki");
+  nSetMsg(d.min + "〜" + d.max + " の数字を決めたよ。当ててみて！");
+  charaLine("start");
+  updateBar();
+  $("nInput").focus();
+}
+function updateBar() {
+  const d = DIFFS[nDiff];
+  const seg = $("nSeg");
+  const total = d.max - d.min;
+  seg.style.left = ((low - d.min) / total * 100) + "%";
+  seg.style.width = Math.max((high - low) / total * 100, 1.5) + "%";
+  $("nRangeNow").textContent = low + " 〜 " + high;
+  $("nRemain").textContent = (high - low + 1);
+}
+function rankFor(t, d) {
+  const optimal = Math.ceil(Math.log2(d.max - d.min + 1));
+  if (t === 1) return "🎯 一発当て！神ってる";
+  if (t <= optimal - 2) return "🏆 名探偵レベル";
+  if (t <= optimal) return "✨ お見事、理論値ライン";
+  if (t <= optimal + 3) return "👍 なかなか上手";
+  return "🍀 当たれば勝ちだよ";
+}
+function nAddChip(n, cls, mark) {
+  if (tries === 1) $("nHist").innerHTML = "";
+  const c = document.createElement("span");
+  c.className = "chip " + cls;
+  c.textContent = n + " " + mark;
+  $("nHist").prepend(c);
+}
+function doGuess() {
+  if (over) return;
+  const d = DIFFS[nDiff];
+  const v = parseInt($("nInput").value, 10);
+  if (isNaN(v)) { nSetMsg("数字を入力してね"); return; }
+  if (v < d.min || v > d.max) { nSetMsg(d.min + "〜" + d.max + " の範囲で入力してね"); return; }
+  if (guessed[v]) { nSetMsg("「" + v + "」はもう予想したよ。別の数字にしよう"); return; }
+  guessed[v] = true;
+  tries++;
+  $("nTries").textContent = tries;
+
+  if (v === answer) {
+    over = true;
+    nAddChip(v, "hit", "🎯");
+    $("nCard").classList.remove("dokidoki");
+    let bestMsg = "";
+    if (!gameLie && (!best[nDiff] || tries < best[nDiff])) {
+      best[nDiff] = tries;
+      try { localStorage.setItem("kazuate_best_v1", JSON.stringify(best)); } catch (e) {}
+      bestMsg = " ベスト更新！";
+      $("nBest").textContent = tries + "回";
+    }
+    let reveal = lieUsed ? "（実は " + lieAt + " 回目のヒントが嘘だったよ）" : "";
+    $("nResult").innerHTML = '<span class="pop">正解！答えは ' + answer + ' だったよ（' + tries + '回）</span>' + reveal;
+    nSetMsg(rankFor(tries, d) + "！" + bestMsg, true);
+    charaLine("win");
+    confettiBurst();
+    $("nGuessBtn").disabled = true;
+    return;
+  }
+
+  const diff = Math.abs(v - answer);
+  let dirUp = v < answer;                    // 本当は答えの方が大きいか
+  if (gameLie && tries === lieAt) { dirUp = !dirUp; lieUsed = true; }   // 嘘ヒント発動（「あり」を選んだときだけ）
+  if (dirUp) {
+    low = Math.max(low, v + 1);
+    nAddChip(v, "up", "⬆️");
+    nSetMsg("もっと大きいよ ⬆️ " + warmth(diff));
+    charaLine(diff <= 10 ? "up_close" : "up_far");
+  } else {
+    high = Math.min(high, v - 1);
+    nAddChip(v, "down", "⬇️");
+    nSetMsg("もっと小さいよ ⬇️ " + warmth(diff));
+    charaLine(diff <= 10 ? "down_close" : "down_far");
+  }
+  $("nCard").classList.toggle("dokidoki", diff <= 3);
+  updateBar();
+  $("nInput").select();
+}
+/* 性質ヒントを買う */
+function buyProp(kind, btn) {
+  if (over) { nSetMsg("ゲームが終わってるよ。「最初から」で次の勝負！"); return; }
+  const cost = kind === "digit" ? 2 : 1;
+  if (usedProps[kind]) return;
+  if (points < cost) { nSetMsg("ヒントポイントが足りないよ"); return; }
+  points -= cost; usedProps[kind] = true;
+  $("nPoints").textContent = points;
+  btn.disabled = true;
+  let text = "";
+  if (kind === "parity") text = "答えは" + (answer % 2 === 0 ? "偶数" : "奇数");
+  if (kind === "mul3")   text = "答えは3の倍数" + (answer % 3 === 0 ? "" : "ではない");
+  if (kind === "mul5")   text = "答えは5の倍数" + (answer % 5 === 0 ? "" : "ではない");
+  if (kind === "prime")  text = "答えは素数" + (isPrime(answer) ? "" : "ではない");
+  if (kind === "digit")  text = "答えの下一桁は " + (answer % 10);
+  const list = $("nPropList");
+  if (points === 3 - cost && list.querySelector(".note")) list.innerHTML = "";
+  const c = document.createElement("span");
+  c.className = "chip";
+  c.textContent = "🔍 " + text;
+  list.appendChild(c);
+}
+$("nGuessBtn").addEventListener("click", doGuess);
+$("nInput").addEventListener("keydown", e => { if (e.key === "Enter") doGuess(); });
+$("nRestart").addEventListener("click", newGame);
+$("nGiveup").addEventListener("click", () => {
+  if (over) return;
+  over = true;
+  let reveal = lieUsed ? "（実は " + lieAt + " 回目のヒントが嘘だったよ）" : "";
+  $("nResult").textContent = "答えは " + answer + " でした。また挑戦してね" + reveal;
+  nSetMsg("ギブアップ。おつかれさま");
+  charaLine("giveup");
+  $("nCard").classList.remove("dokidoki");
+  $("nGuessBtn").disabled = true;
+});
+$("charaRow").addEventListener("click", e => {
+  const b = e.target.closest("button[data-chara]");
+  if (!b) return;
+  charaKey = b.dataset.chara;
+  document.querySelectorAll("#charaRow button").forEach(x => x.classList.toggle("on", x === b));
+  charaLine("start");
+});
+$("nPropGrid").addEventListener("click", e => {
+  const b = e.target.closest("button[data-prop]");
+  if (b) buyProp(b.dataset.prop, b);
+});
+$("lieRow").addEventListener("click", e => {
+  const b = e.target.closest("button[data-lie]");
+  if (!b) return;
+  lieOn = b.dataset.lie === "on";
+  document.querySelectorAll("#lieRow button").forEach(x => x.classList.toggle("on", x === b));
+  newGame();
+});
+bindDiffRow("nDiffRow", k => { nDiff = k; newGame(); });
+
+/* ===== CPU対戦モード ===== */
+let vDiff = "normal";
+let vAnswer = 0, vTries = 0, vOver = false, vBusy = false;
+let vLow = 1, vHigh = 100, vGuessed = {};
+let vScore = { w: 0, l: 0 };
+try { vScore = JSON.parse(localStorage.getItem("kazuate_vs_v1") || '{"w":0,"l":0}'); } catch (e) { vScore = { w: 0, l: 0 }; }
+let vsInit = false;
+
+function vSetMsg(t) { $("vMsg").innerHTML = t; }
+function vUpdateBar() {
+  const d = DIFFS[vDiff];
+  const total = d.max - d.min;
+  $("vSeg").style.left = ((vLow - d.min) / total * 100) + "%";
+  $("vSeg").style.width = Math.max((vHigh - vLow) / total * 100, 1.5) + "%";
+  $("vRangeNow").textContent = vLow + " 〜 " + vHigh;
+  $("vRemain").textContent = (vHigh - vLow + 1);
+}
+function vShowScore() { $("vScore").textContent = vScore.w + "勝 " + vScore.l + "敗"; }
+function vSaveScore() { try { localStorage.setItem("kazuate_vs_v1", JSON.stringify(vScore)); } catch (e) {} }
+function vNew() {
+  const d = DIFFS[vDiff];
+  vAnswer = d.min + Math.floor(Math.random() * (d.max - d.min + 1));
+  vTries = 0; vOver = false; vBusy = false; vGuessed = {};
+  vLow = d.min; vHigh = d.max;
+  $("vLblMin").textContent = d.min;
+  $("vLblMax").textContent = d.max;
+  $("vTries").textContent = "0";
+  $("vResult").textContent = "";
+  $("vCpuLine").textContent = "";
+  $("vHist").innerHTML = '<span class="note">まだ予想してないよ</span>';
+  $("vInput").value = "";
+  $("vGuessBtn").disabled = false;
+  vSetMsg("答えは " + d.min + "〜" + d.max + " のどれか。先に当てた方が勝ち！");
+  vShowScore();
+  vUpdateBar();
+}
+function vAddChip(n, cls, mark, who) {
+  if (vTries === 1 && cls !== "cpu" && cls !== "cpuhit") $("vHist").innerHTML = "";
+  if (vTries === 0 && (cls === "cpu" || cls === "cpuhit")) $("vHist").innerHTML = "";
+  const c = document.createElement("span");
+  c.className = "chip " + cls;
+  c.textContent = who + " " + n + " " + mark;
+  $("vHist").appendChild(c);
+}
+function vApplyHint(v) {
+  if (v < vAnswer) vLow = Math.max(vLow, v + 1); else vHigh = Math.min(vHigh, v - 1);
+  vUpdateBar();
+  return (v < vAnswer ? "もっと大きい ⬆️ " : "もっと小さい ⬇️ ") + warmth(Math.abs(v - vAnswer));
+}
+function cpuPick() {
+  let g = Math.round((vLow + vHigh) / 2 + (Math.random() - 0.5) * (vHigh - vLow) * 0.5);
+  g = Math.max(vLow, Math.min(vHigh, g));
+  if (!vGuessed[g]) return g;
+  for (let dlt = 1; dlt <= vHigh - vLow; dlt++) {
+    if (g + dlt <= vHigh && !vGuessed[g + dlt]) return g + dlt;
+    if (g - dlt >= vLow && !vGuessed[g - dlt]) return g - dlt;
+  }
+  return g;
+}
+function cpuTurn() {
+  if (vOver) return;
+  const g = cpuPick();
+  vGuessed[g] = true;
+  if (g === vAnswer) {
+    vOver = true;
+    vAddChip(g, "cpuhit", "🎯", "🤖");
+    vScore.l++; vSaveScore(); vShowScore();
+    $("vResult").textContent = "CPUの勝ち…答えは " + vAnswer + " でした";
+    vSetMsg("🤖 CPUに先を越されちゃった。次は勝とう！");
+    $("vCpuLine").textContent = "🤖「" + g + " …正解。やるね、人間」";
+    $("vGuessBtn").disabled = true;
+    return;
+  }
+  const hint = vApplyHint(g);
+  vAddChip(g, "cpu", g < vAnswer ? "⬆️" : "⬇️", "🤖");
+  $("vCpuLine").textContent = "🤖 CPUの予想：" + g + " → " + hint;
+  vSetMsg("あなたの番だよ");
+  vBusy = false;
+  $("vGuessBtn").disabled = false;
+  $("vInput").focus();
+}
+function vDoGuess() {
+  if (vOver || vBusy) return;
+  const d = DIFFS[vDiff];
+  const v = parseInt($("vInput").value, 10);
+  if (isNaN(v)) { vSetMsg("数字を入力してね"); return; }
+  if (v < d.min || v > d.max) { vSetMsg(d.min + "〜" + d.max + " の範囲で入力してね"); return; }
+  if (vGuessed[v]) { vSetMsg("「" + v + "」はもう出た数字だよ"); return; }
+  vGuessed[v] = true;
+  vTries++;
+  $("vTries").textContent = vTries;
+  if (v === vAnswer) {
+    vOver = true;
+    vAddChip(v, "hit", "🎯", "🧑");
+    vScore.w++; vSaveScore(); vShowScore();
+    $("vResult").innerHTML = '<span class="pop">あなたの勝ち！答えは ' + vAnswer + '（' + vTries + '回）</span>';
+    vSetMsg("🎉 やったね、CPUに勝ったよ！");
+    confettiBurst();
+    $("vGuessBtn").disabled = true;
+    return;
+  }
+  const hint = vApplyHint(v);
+  vAddChip(v, v < vAnswer ? "up" : "down", v < vAnswer ? "⬆️" : "⬇️", "🧑");
+  vSetMsg("🧑 あなた：" + v + " → " + hint + " ／ CPUの番…");
+  $("vInput").value = "";
+  vBusy = true;
+  $("vGuessBtn").disabled = true;
+  setTimeout(cpuTurn, 850);
+}
+$("vGuessBtn").addEventListener("click", vDoGuess);
+$("vInput").addEventListener("keydown", e => { if (e.key === "Enter") vDoGuess(); });
+$("vRestart").addEventListener("click", vNew);
+bindDiffRow("vDiffRow", k => { vDiff = k; vNew(); });
+
+/* ===== モード切り替え ===== */
+$("modeRow").addEventListener("click", e => {
+  const b = e.target.closest("button[data-mode]");
+  if (!b) return;
+  document.querySelectorAll("#modeRow button").forEach(x => x.classList.toggle("on", x === b));
+  const m = b.dataset.mode;
+  $("panel-normal").hidden = m !== "normal";
+  $("panel-vs").hidden = m !== "vs";
+  if (m === "vs" && !vsInit) { vsInit = true; vNew(); }
+});
+
+newGame();
+</script>
+</body>
+</html>
