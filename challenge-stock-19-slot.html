@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>スロットマシン</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(160deg, #2b1055 0%, #7597de 100%);
+    min-height: 100vh; color: #fff;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 1.5rem; margin: 8px 0 4px; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .sub { font-size: .85rem; opacity: .9; margin-bottom: 12px; }
+  .machine {
+    background: linear-gradient(180deg, #ffd94d, #f5a623);
+    border-radius: 24px; padding: 18px 16px 20px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.45), inset 0 2px 0 #fff8;
+    width: 100%; max-width: 420px;
+  }
+  .modes { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .mode-btn {
+    border: none; border-radius: 999px; padding: 8px 16px;
+    font-size: .92rem; font-weight: bold; cursor: pointer;
+    background: #fff8; color: #4a2f00;
+  }
+  .mode-btn.active { background: #7b2ff7; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+  .reels {
+    display: flex; gap: 10px; justify-content: center;
+    background: #fffbe8; border-radius: 16px; padding: 14px 10px;
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.25);
+  }
+  .reel-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .reel {
+    width: 88px; height: 96px; border-radius: 12px;
+    background: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 3.2rem; box-shadow: inset 0 0 0 2px #e8e0c8;
+    overflow: hidden; user-select: none;
+  }
+  .reel.spinning { filter: blur(1.5px); }
+  .reel.win { animation: winPulse .45s ease-in-out infinite alternate; }
+  @keyframes winPulse {
+    from { box-shadow: inset 0 0 0 3px #ffd94d, 0 0 6px #ffd94d; transform: scale(1); }
+    to   { box-shadow: inset 0 0 0 3px #ff9d00, 0 0 18px #ffcf40; transform: scale(1.06); }
+  }
+  .stop-btn {
+    width: 64px; height: 44px; border: none; border-radius: 12px; cursor: pointer;
+    background: radial-gradient(circle at 35% 30%, #8ab6ff, #2456d6 75%);
+    color: #fff; font-size: .95rem; font-weight: bold;
+    box-shadow: 0 4px 0 #16337e, 0 6px 12px rgba(0,0,0,.3);
+    visibility: hidden;
+  }
+  .stop-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #16337e; }
+  .stop-btn:disabled { filter: grayscale(.7) brightness(.75); cursor: default; }
+  body.manual .stop-btn { visibility: visible; }
+  .message {
+    text-align: center; min-height: 2.6em; margin: 12px 4px 4px;
+    font-weight: bold; font-size: 1.05rem; color: #5b3a00;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .meoshi {
+    text-align: center; font-size: .85rem; color: #5b3a00; min-height: 1.2em;
+  }
+  .panel {
+    display: flex; justify-content: space-between; gap: 8px; margin-top: 10px;
+  }
+  .stat {
+    flex: 1; background: #fff3; border-radius: 10px; padding: 6px 4px;
+    text-align: center; color: #4a2f00;
+  }
+  .stat .label { font-size: .68rem; opacity: .8; }
+  .stat .value { font-size: 1.15rem; font-weight: bold; }
+  .bets { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .bet-btn {
+    border: none; border-radius: 999px; padding: 8px 16px;
+    font-size: .95rem; font-weight: bold; cursor: pointer;
+    background: #fff8; color: #4a2f00;
+  }
+  .bet-btn.active { background: #7b2ff7; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+  #spinBtn {
+    display: block; margin: 16px auto 0; border: none; cursor: pointer;
+    width: 120px; height: 120px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff8a8a, #e60023 70%);
+    color: #fff; font-size: 1.3rem; font-weight: bold;
+    box-shadow: 0 8px 0 #a3001a, 0 14px 24px rgba(0,0,0,.4);
+  }
+  #spinBtn:active { transform: translateY(5px); box-shadow: 0 3px 0 #a3001a, 0 8px 14px rgba(0,0,0,.4); }
+  #spinBtn:disabled { filter: grayscale(.5) brightness(.8); cursor: default; }
+  .paytable {
+    width: 100%; max-width: 420px; margin-top: 16px;
+    background: rgba(255,255,255,.14); border-radius: 14px; padding: 12px 16px;
+    font-size: .88rem; line-height: 1.9;
+  }
+  .paytable h2 { font-size: .95rem; margin: 0 0 4px; }
+  .paytable .row { display: flex; justify-content: space-between; }
+  .note { font-size: .78rem; opacity: .85; margin-top: 8px; line-height: 1.5; }
+  .tools { margin-top: 14px; display: flex; gap: 8px; }
+  .tools button {
+    border: none; border-radius: 999px; padding: 8px 14px; cursor: pointer;
+    background: rgba(255,255,255,.25); color: #fff; font-size: .85rem;
+  }
+  .confetti { position: fixed; top: -10px; font-size: 1.4rem; pointer-events: none; z-index: 99;
+    animation: fall linear forwards; }
+  @keyframes fall {
+    to { transform: translateY(105vh) rotate(560deg); opacity: .9; }
+  }
+</style>
+</head>
+<body>
+  <h1>🎰 スロットマシン</h1>
+  <div class="sub">3つそろえば当たり！ 7️⃣7️⃣7️⃣ はジャックポット</div>
+
+  <div class="machine">
+    <div class="modes">
+      <button class="mode-btn active" id="modeAuto">🎬 おまかせ</button>
+      <button class="mode-btn" id="modeManual">🖐 ストップボタン式</button>
+    </div>
+    <div class="reels">
+      <div class="reel-col">
+        <div class="reel" id="reel0">🍒</div>
+        <button class="stop-btn" id="stop0" disabled>STOP</button>
+      </div>
+      <div class="reel-col">
+        <div class="reel" id="reel1">🍋</div>
+        <button class="stop-btn" id="stop1" disabled>STOP</button>
+      </div>
+      <div class="reel-col">
+        <div class="reel" id="reel2">🔔</div>
+        <button class="stop-btn" id="stop2" disabled>STOP</button>
+      </div>
+    </div>
+    <div class="message" id="message">レバーを押してスタート！</div>
+    <div class="meoshi" id="meoshi"></div>
+    <div class="panel">
+      <div class="stat"><div class="label">コイン</div><div class="value" id="coins">100</div></div>
+      <div class="stat"><div class="label">ベット</div><div class="value" id="betView">10</div></div>
+      <div class="stat"><div class="label">回した回数</div><div class="value" id="spins">0</div></div>
+      <div class="stat"><div class="label">最高当選</div><div class="value" id="best">0</div></div>
+    </div>
+    <div class="bets">
+      <button class="bet-btn" data-bet="5">ベット 5</button>
+      <button class="bet-btn active" data-bet="10">ベット 10</button>
+      <button class="bet-btn" data-bet="25">ベット 25</button>
+      <button class="bet-btn" data-bet="50">ベット 50</button>
+    </div>
+    <button id="spinBtn">SPIN</button>
+  </div>
+
+  <div class="paytable">
+    <h2>🎁 当たり表（ベット額 × 倍率）</h2>
+    <div class="row"><span>7️⃣ 7️⃣ 7️⃣</span><span>×100 ジャックポット！</span></div>
+    <div class="row"><span>💎 💎 💎</span><span>×50</span></div>
+    <div class="row"><span>⭐ ⭐ ⭐</span><span>×20</span></div>
+    <div class="row"><span>🔔 🔔 🔔</span><span>×10</span></div>
+    <div class="row"><span>🍋 🍋 🍋</span><span>×5</span></div>
+    <div class="row"><span>🍒 🍒 🍒</span><span>×3</span></div>
+    <div class="row"><span>🍒 が1つでも</span><span>×1（ベット分もどる）</span></div>
+    <div class="row"><span>どれか2つそろう</span><span>×2</span></div>
+    <div class="note">🖐 ストップボタン式で勝つと「目押し勝利」が貯まるよ。5回で「目押し見習い」、15回で「目押しの達人」、30回で「目押しマスター」の称号がつくよ。</div>
+  </div>
+
+  <div class="tools">
+    <button id="refillBtn">💰 コインが0になったら補充</button>
+    <button id="resetBtn">記録リセット</button>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  // 記号と重み（出やすさ）。7️⃣と💎はレア
+  var SYMBOLS = [
+    { s: "🍒", w: 30, pay: 3,  name: "チェリー" },
+    { s: "🍋", w: 24, pay: 5,  name: "レモン" },
+    { s: "🔔", w: 18, pay: 10, name: "ベル" },
+    { s: "⭐", w: 13, pay: 20, name: "スター" },
+    { s: "💎", w: 9,  pay: 50, name: "ダイヤ" },
+    { s: "7️⃣", w: 6,  pay: 100, name: "セブン" }
+  ];
+  var TOTAL_W = SYMBOLS.reduce(function (a, b) { return a + b.w; }, 0);
+
+  var coins = 100, bet = 10, spins = 0, best = 0, manualWins = 0;
+  var mode = "auto"; // "auto" | "manual"
+  var spinning = false;
+  var results = null, timers = [null, null, null], autoTimers = [null, null, null], stopped = [true, true, true];
+  try {
+    var saved = JSON.parse(localStorage.getItem("slot_save_v1") || "null");
+    if (saved) {
+      coins = saved.coins; spins = saved.spins || 0; best = saved.best || 0;
+      manualWins = saved.manualWins || 0;
+    }
+  } catch (e) {}
+
+  var reelEls = [document.getElementById("reel0"), document.getElementById("reel1"), document.getElementById("reel2")];
+  var stopBtns = [document.getElementById("stop0"), document.getElementById("stop1"), document.getElementById("stop2")];
+  var msgEl = document.getElementById("message");
+  var meoshiEl = document.getElementById("meoshi");
+  var coinsEl = document.getElementById("coins");
+  var betViewEl = document.getElementById("betView");
+  var spinsEl = document.getElementById("spins");
+  var bestEl = document.getElementById("best");
+  var spinBtn = document.getElementById("spinBtn");
+  var modeAutoBtn = document.getElementById("modeAuto");
+  var modeManualBtn = document.getElementById("modeManual");
+
+  function titleFor(wins) {
+    if (wins >= 30) return "👑 目押しマスター";
+    if (wins >= 15) return "🎯 目押しの達人";
+    if (wins >= 5) return "🔰 目押し見習い";
+    return "";
+  }
+  function save() {
+    try {
+      localStorage.setItem("slot_save_v1", JSON.stringify({
+        coins: coins, spins: spins, best: best, manualWins: manualWins
+      }));
+    } catch (e) {}
+  }
+  function render() {
+    coinsEl.textContent = coins;
+    betViewEl.textContent = bet;
+    spinsEl.textContent = spins;
+    bestEl.textContent = best;
+    if (mode === "manual") {
+      var t = titleFor(manualWins);
+      meoshiEl.textContent = "目押し勝利 " + manualWins + "回" + (t ? "　" + t : "");
+    } else {
+      meoshiEl.textContent = "";
+    }
+  }
+  function pick() {
+    var r = Math.random() * TOTAL_W;
+    for (var i = 0; i < SYMBOLS.length; i++) {
+      r -= SYMBOLS[i].w;
+      if (r < 0) return SYMBOLS[i];
+    }
+    return SYMBOLS[0];
+  }
+  function randomFace() { return SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)].s; }
+
+  function confetti(n) {
+    var kinds = ["🎉", "✨", "🪙", "⭐", "💛"];
+    for (var i = 0; i < n; i++) {
+      var el = document.createElement("div");
+      el.className = "confetti";
+      el.textContent = kinds[Math.floor(Math.random() * kinds.length)];
+      el.style.left = (Math.random() * 96) + "vw";
+      el.style.animationDuration = (1.4 + Math.random() * 1.6) + "s";
+      document.body.appendChild(el);
+      (function (node) { setTimeout(function () { node.remove(); }, 3400); })(el);
+    }
+  }
+
+  function judge(res) {
+    var a = res[0], b = res[1], c = res[2];
+    if (a.s === b.s && b.s === c.s) {
+      return { mult: a.pay, text: a.s + a.s + a.s + " " + a.name + "3つ！ ×" + a.pay };
+    }
+    if (a.s === b.s || b.s === c.s || a.s === c.s) {
+      return { mult: 2, text: "2つそろった！ ×2" };
+    }
+    var cherries = res.filter(function (r) { return r.s === "🍒"; }).length;
+    if (cherries >= 1) {
+      return { mult: 1, text: "🍒が出たのでベット分もどるよ ×1" };
+    }
+    return { mult: 0, text: "はずれ…次いってみよう！" };
+  }
+
+  function finishSpin() {
+    var res = judge(results);
+    var win = bet * res.mult;
+    if (win > 0) {
+      coins += win;
+      if (win > best) best = win;
+      msgEl.textContent = res.text + "　+" + win + "コイン！";
+      reelEls.forEach(function (el) { el.classList.add("win"); });
+      if (res.mult >= 20) confetti(36);
+      else if (res.mult >= 3) confetti(14);
+      if (mode === "manual") {
+        var before = titleFor(manualWins);
+        manualWins++;
+        var after = titleFor(manualWins);
+        if (after && after !== before) {
+          msgEl.textContent += "　称号ゲット：" + after + "！";
+          confetti(24);
+        }
+      }
+    } else {
+      msgEl.textContent = res.text;
+    }
+    if (coins <= 0) msgEl.textContent = "コインが0になっちゃった…下のボタンで補充できるよ";
+    spinning = false;
+    spinBtn.disabled = false;
+    render(); save();
+  }
+
+  function stopReel(i) {
+    if (!spinning || stopped[i]) return;
+    stopped[i] = true;
+    clearInterval(timers[i]);
+    if (autoTimers[i]) { clearTimeout(autoTimers[i]); autoTimers[i] = null; }
+    reelEls[i].textContent = results[i].s;
+    reelEls[i].classList.remove("spinning");
+    stopBtns[i].disabled = true;
+    if (stopped[0] && stopped[1] && stopped[2]) finishSpin();
+  }
+
+  function spin() {
+    if (spinning) return;
+    if (coins < bet) {
+      msgEl.textContent = "コインが足りないよ。下のボタンで補充してね";
+      return;
+    }
+    spinning = true;
+    spinBtn.disabled = true;
+    coins -= bet; spins++;
+    results = [pick(), pick(), pick()]; // 結果は回した瞬間に決まる（本物と同じ方式）
+    stopped = [false, false, false];
+    reelEls.forEach(function (el) { el.classList.remove("win"); el.classList.add("spinning"); });
+    msgEl.textContent = mode === "manual" ? "回ってるよ！好きなタイミングでSTOPを押してね" : "まわってるよ…！";
+    render();
+
+    timers = reelEls.map(function (el) {
+      return setInterval(function () { el.textContent = randomFace(); }, 70);
+    });
+
+    if (mode === "auto") {
+      var stopTimes = [900, 1400, 1900]; // 左から順に止まる
+      stopTimes.forEach(function (t, i) {
+        autoTimers[i] = setTimeout(function () { stopReel(i); }, t);
+      });
+    } else {
+      stopBtns.forEach(function (b) { b.disabled = false; });
+      // 押し忘れ防止：6秒で自動停止
+      autoTimers = [0, 1, 2].map(function (i) {
+        return setTimeout(function () { stopReel(i); }, 6000);
+      });
+    }
+  }
+
+  function setMode(m) {
+    if (spinning) return;
+    mode = m;
+    modeAutoBtn.classList.toggle("active", m === "auto");
+    modeManualBtn.classList.toggle("active", m === "manual");
+    document.body.classList.toggle("manual", m === "manual");
+    msgEl.textContent = m === "manual"
+      ? "ストップボタン式だよ。SPINのあと、自分で止めてね"
+      : "おまかせモードだよ。SPINで自動で止まるよ";
+    render();
+  }
+  modeAutoBtn.addEventListener("click", function () { setMode("auto"); });
+  modeManualBtn.addEventListener("click", function () { setMode("manual"); });
+
+  spinBtn.addEventListener("click", spin);
+  stopBtns.forEach(function (b, i) {
+    b.addEventListener("click", function () { stopReel(i); });
+  });
+  document.querySelectorAll(".bet-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (spinning) return;
+      document.querySelectorAll(".bet-btn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      bet = parseInt(btn.getAttribute("data-bet"), 10);
+      render();
+    });
+  });
+  document.getElementById("refillBtn").addEventListener("click", function () {
+    if (coins > 0) { msgEl.textContent = "コインはまだあるよ（" + coins + "枚）。0になったら補充できるよ"; return; }
+    coins = 100; msgEl.textContent = "コインを100枚補充したよ。がんばって！";
+    render(); save();
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    coins = 100; spins = 0; best = 0; manualWins = 0;
+    msgEl.textContent = "記録をリセットしたよ";
+    render(); save();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
