@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ブラックジャック</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: radial-gradient(ellipse at 50% 30%, #1e7a46 0%, #0d4d2a 55%, #06331a 100%);
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 28px;
+  }
+  h1 { font-size: 1.45rem; margin: 6px 0 2px; letter-spacing: .08em; }
+  .sub { font-size: .8rem; opacity: .85; margin-bottom: 10px; }
+  .wallet {
+    display: flex; gap: 14px; background: rgba(0,0,0,.3); border-radius: 999px;
+    padding: 8px 18px; font-size: .95rem; margin-bottom: 12px; flex-wrap: wrap; justify-content: center;
+  }
+  .wallet b { color: #ffd75e; }
+  .area {
+    background: rgba(0,0,0,.22); border: 2px solid rgba(255,255,255,.25);
+    border-radius: 16px; width: min(94vw, 430px); padding: 12px 14px; margin-bottom: 12px;
+  }
+  .area .who { font-size: .85rem; opacity: .9; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .cards { display: flex; gap: 8px; flex-wrap: wrap; min-height: 88px; }
+  .card {
+    width: 58px; height: 84px; background: #fff; border-radius: 9px; color: #222;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: bold; box-shadow: 0 3px 8px rgba(0,0,0,.35);
+    animation: deal .25s ease;
+  }
+  @keyframes deal { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .card .rank { font-size: 1.25rem; line-height: 1; }
+  .card .suit { font-size: 1.35rem; line-height: 1.1; }
+  .card.red { color: #d23b3b; }
+  .card.back {
+    background: repeating-linear-gradient(45deg, #35518f 0 8px, #2a4176 8px 16px);
+    color: transparent;
+  }
+  .msg {
+    width: min(94vw, 430px); text-align: center; font-size: 1.12rem; font-weight: bold;
+    min-height: 2.2em; display: flex; align-items: center; justify-content: center;
+    text-shadow: 0 2px 6px rgba(0,0,0,.5); margin: 2px 0 8px;
+  }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: min(94vw, 430px); }
+  button {
+    border: none; border-radius: 999px; padding: 12px 22px; font-size: 1rem;
+    font-family: inherit; font-weight: bold; cursor: pointer; color: #fff;
+    background: #35518f; box-shadow: 0 4px 10px rgba(0,0,0,.3);
+  }
+  button:active { transform: scale(.95); }
+  button:disabled { opacity: .4; pointer-events: none; }
+  .btn-hit { background: #e67e22; }
+  .btn-stand { background: #2980b9; }
+  .btn-double { background: #8e44ad; }
+  .btn-deal { background: #ffd75e; color: #5b4400; font-size: 1.1rem; padding: 13px 34px; }
+  .chip {
+    width: 58px; height: 58px; border-radius: 50%; padding: 0;
+    border: 4px dashed rgba(255,255,255,.85); font-size: .95rem;
+  }
+  .chip.c10 { background: #7f8c8d; } .chip.c50 { background: #c0392b; }
+  .chip.c100 { background: #2471a3; } .chip.c500 { background: #7d3c98; }
+  .chip.sel { outline: 3px solid #ffd75e; transform: scale(1.08); }
+  .betlabel { width: 100%; text-align: center; font-size: .9rem; opacity: .9; }
+  .note { font-size: .75rem; opacity: .7; margin-top: 10px; text-align: center; }
+  .mode-btn {
+    background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.5);
+    padding: 8px 16px; font-size: .88rem; margin-bottom: 12px;
+  }
+  .mode-btn.sd { background: #922b21; border-color: #ff7675; }
+  .msg.glow { animation: glow .5s ease 3; }
+  @keyframes glow {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.13); color: #ffd75e; text-shadow: 0 0 18px #ffd75e; }
+  }
+  .flash {
+    position: fixed; inset: 0; background: radial-gradient(circle, rgba(255,215,94,.55), transparent 70%);
+    pointer-events: none; opacity: 0; z-index: 5;
+  }
+  .flash.on { animation: flashA .7s ease; }
+  @keyframes flashA { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+  .rules {
+    width: min(94vw, 430px); background: rgba(255,255,255,.95); color: #223;
+    border-radius: 14px; padding: 14px 16px; margin-top: 14px; font-size: .88rem; line-height: 1.75;
+  }
+  .rules h2 { font-size: 1rem; margin: 0 0 6px; }
+  .rules ul { margin: 4px 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+  <h1>🃏 ブラックジャック</h1>
+  <div class="sub">21に近づけよう。超えたら負け（バスト）</div>
+
+  <button class="mode-btn" id="modeBtn">モード：通常</button>
+  <div class="wallet">
+    <span>💰 チップ：<b id="chips">1000</b></span>
+    <span>ベット：<b id="betNow">0</b></span>
+    <span>連勝：<b id="streak">0</b></span>
+    <span>🂠 山札：<b id="deckLeft">52</b>枚</span>
+  </div>
+  <div class="flash" id="flash"></div>
+
+  <div class="area">
+    <div class="who"><span>ディーラー</span><span id="dealerScore"></span></div>
+    <div class="cards" id="dealerCards"></div>
+  </div>
+
+  <div class="msg" id="msg">ベット額を選んで「配る」を押してね</div>
+
+  <div class="area">
+    <div class="who"><span>あなた</span><span id="playerScore"></span></div>
+    <div class="cards" id="playerCards"></div>
+  </div>
+
+  <div class="btns" id="betBtns">
+    <div class="betlabel">ベットするチップを選ぶ</div>
+    <button class="chip c10" data-bet="10">10</button>
+    <button class="chip c50" data-bet="50">50</button>
+    <button class="chip c100 sel" data-bet="100">100</button>
+    <button class="chip c500" data-bet="500">500</button>
+  </div>
+  <div class="btns" id="dealBtns" style="margin-top:12px">
+    <button class="btn-deal" id="dealBtn">配る</button>
+  </div>
+  <div class="btns" id="playBtns" style="display:none">
+    <button class="btn-hit" id="hitBtn">ヒット（1枚引く）</button>
+    <button class="btn-stand" id="standBtn">スタンド（勝負）</button>
+    <button class="btn-double" id="doubleBtn">ダブルダウン</button>
+  </div>
+  <div class="btns" id="refillBtns" style="display:none; margin-top:12px">
+    <button class="btn-deal" id="refillBtn">チップを補充する（無料）</button>
+  </div>
+  <div class="note">ブラックジャック（最初の2枚で21）は1.5倍払い。3連勝ごとにボーナス+100チップ。チップは自動で保存されるよ</div>
+
+  <div class="rules">
+    <h2>📖 ルール（超ざっくり）</h2>
+    <ul>
+      <li>目的は、手札の合計を <b>21に近づける</b>こと。21を超えたら即負け（バスト）</li>
+      <li>カードの数え方：2〜10はそのまま、J・Q・Kは10、<b>Aは1か11の都合のいい方</b></li>
+      <li><b>ヒット</b>＝1枚引く／<b>スタンド</b>＝今の点数で勝負／<b>ダブルダウン</b>＝ベット倍・1枚だけ引いて勝負（最初の1回だけ）</li>
+      <li>ディーラーは <b>17点になるまで必ず引く</b>。だから相手がバストする可能性も高い</li>
+    </ul>
+    <h2>🎯 負けにくいコツ</h2>
+    <ul>
+      <li>自分が <b>17点以上なら基本スタンド</b>（引くとバストしやすい）</li>
+      <li>自分が11点以下なら、引いてもバストしないから <b>必ずヒット</b></li>
+      <li>ディーラーの見えてるカードが <b>2〜6の弱いカード</b>なら、相手が勝手にバストしやすい。自分は無理に引かず待つのが得</li>
+      <li>合計10か11のときはダブルダウンの大チャンス</li>
+    </ul>
+  </div>
+
+<script>
+const SUITS = [ {s:'♠', red:false}, {s:'♥', red:true}, {s:'♦', red:true}, {s:'♣', red:false} ];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let deck = [], player = [], dealer = [], holeHidden = true;
+let chips = Number(localStorage.getItem('bj_chips'));
+if (!chips || chips <= 0) chips = 1000;
+let bet = 0, selectedBet = 100, streak = Number(localStorage.getItem('bj_streak') || 0);
+let suddenDeath = localStorage.getItem('bj_sd') === '1';
+let state = 'bet'; // bet | play | done
+
+const $ = id => document.getElementById(id);
+const chipsEl = $('chips'), betEl = $('betNow'), streakEl = $('streak'), msgEl = $('msg');
+
+function buildDeck() {
+  deck = [];
+  SUITS.forEach(su => RANKS.forEach(r => deck.push({ r, s: su.s, red: su.red })));
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+}
+function handValue(hand) {
+  let total = 0, aces = 0;
+  hand.forEach(c => {
+    if (c.r === 'A') { total += 11; aces++; }
+    else if (['K','Q','J'].includes(c.r)) total += 10;
+    else total += Number(c.r);
+  });
+  while (total > 21 && aces > 0) { total -= 10; aces--; }
+  return total;
+}
+function cardEl(c, back) {
+  const d = document.createElement('div');
+  if (back) { d.className = 'card back'; d.innerHTML = '<span class="suit">🂠</span>'; return d; }
+  d.className = 'card' + (c.red ? ' red' : '');
+  d.innerHTML = '<span class="rank">' + c.r + '</span><span class="suit">' + c.s + '</span>';
+  return d;
+}
+function render() {
+  chipsEl.textContent = chips.toLocaleString('ja-JP');
+  betEl.textContent = bet.toLocaleString('ja-JP');
+  streakEl.textContent = streak;
+  $('deckLeft').textContent = deck.length;
+  const mb = $('modeBtn');
+  mb.textContent = suddenDeath ? 'モード：💀 サドンデス（払い戻し2倍・チップ500）' : 'モード：通常';
+  mb.classList.toggle('sd', suddenDeath);
+  const dc = $('dealerCards'); dc.innerHTML = '';
+  dealer.forEach((c, i) => dc.appendChild(cardEl(c, holeHidden && i === 1)));
+  const pc = $('playerCards'); pc.innerHTML = '';
+  player.forEach(c => pc.appendChild(cardEl(c, false)));
+  $('dealerScore').textContent = dealer.length ? (holeHidden ? '？' : handValue(dealer) + '点') : '';
+  $('playerScore').textContent = player.length ? handValue(player) + '点' : '';
+  $('betBtns').style.display = state === 'bet' ? 'flex' : 'none';
+  $('dealBtns').style.display = state === 'bet' ? 'flex' : 'none';
+  $('playBtns').style.display = state === 'play' ? 'flex' : 'none';
+  $('refillBtns').style.display = (state === 'bet' && chips < 10) ? 'flex' : 'none';
+  $('doubleBtn').disabled = !(state === 'play' && player.length === 2 && chips >= bet);
+}
+function save() {
+  localStorage.setItem('bj_chips', chips);
+  localStorage.setItem('bj_streak', streak);
+  localStorage.setItem('bj_sd', suddenDeath ? '1' : '0');
+}
+function celebrate() {
+  msgEl.classList.remove('glow'); void msgEl.offsetWidth; msgEl.classList.add('glow');
+  const f = $('flash');
+  f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+}
+function draw() {
+  if (deck.length < 15) buildDeck();
+  return deck.pop();
+}
+function deal() {
+  if (chips < selectedBet) { msgEl.textContent = 'チップが足りないよ。ベット額を下げてね'; return; }
+  bet = selectedBet;
+  chips -= bet;
+  player = [draw(), draw()];
+  dealer = [draw(), draw()];
+  holeHidden = true;
+  state = 'play';
+  if (handValue(player) === 21) {
+    finish(); // ブラックジャック
+    return;
+  }
+  msgEl.textContent = 'ヒット？ スタンド？ ダブルは最初の1回だけ';
+  render();
+}
+function hit() {
+  player.push(draw());
+  if (handValue(player) > 21) finish();
+  else if (handValue(player) === 21) stand();
+  else render();
+}
+function doubleDown() {
+  chips -= bet; bet *= 2;
+  player.push(draw());
+  if (handValue(player) > 21) { finish(); return; }
+  stand();
+}
+function stand() {
+  holeHidden = false;
+  while (handValue(dealer) < 17) dealer.push(draw());
+  finish(true);
+}
+function finish(dealerPlayed) {
+  holeHidden = false;
+  state = 'bet';
+  const pv = handValue(player), dv = handValue(dealer);
+  const isBJ = player.length === 2 && pv === 21;
+  const pm = suddenDeath ? 2 : 1; // サドンデスは利益2倍
+  let text, payout = 0;
+  if (pv > 21) {
+    text = 'バスト… ' + pv + '点で負け。−' + bet.toLocaleString('ja-JP') + 'チップ';
+    streak = 0;
+  } else if (isBJ && !(dealer.length === 2 && dv === 21)) {
+    payout = bet + Math.floor(bet * 1.5 * pm);
+    text = '🎉 ブラックジャック！ +' + Math.floor(bet * 1.5 * pm).toLocaleString('ja-JP') + 'チップ';
+    streak++;
+    celebrate();
+  } else if (dv > 21) {
+    payout = bet + bet * pm;
+    text = 'ディーラーがバスト（' + dv + '点）！ あなたの勝ち、+' + (bet * pm).toLocaleString('ja-JP') + 'チップ';
+    streak++;
+    if (pv === 21) celebrate();
+  } else if (pv > dv) {
+    payout = bet + bet * pm;
+    text = pv + '点 vs ' + dv + '点、あなたの勝ち！ +' + (bet * pm).toLocaleString('ja-JP') + 'チップ';
+    streak++;
+    if (pv === 21) celebrate();
+  } else if (pv < dv) {
+    text = pv + '点 vs ' + dv + '点、ディーラーの勝ち。−' + bet.toLocaleString('ja-JP') + 'チップ';
+    streak = 0;
+  } else {
+    payout = bet;
+    text = '引き分け（プッシュ）。ベットが戻るよ';
+  }
+  chips += payout;
+  if (streak > 0 && streak % 3 === 0 && payout > bet) {
+    chips += 100;
+    text += ' 🔥' + streak + '連勝ボーナス +100チップ！';
+  }
+  bet = 0;
+  save();
+  msgEl.textContent = text;
+  render();
+}
+
+document.querySelectorAll('.chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('sel'));
+    ch.classList.add('sel');
+    selectedBet = Number(ch.dataset.bet);
+  });
+});
+$('dealBtn').addEventListener('click', deal);
+$('hitBtn').addEventListener('click', hit);
+$('standBtn').addEventListener('click', stand);
+$('doubleBtn').addEventListener('click', doubleDown);
+$('refillBtn').addEventListener('click', () => {
+  chips = suddenDeath ? 500 : 1000; streak = 0; save();
+  msgEl.textContent = 'チップを補充したよ。もう一勝負！';
+  render();
+});
+$('modeBtn').addEventListener('click', () => {
+  if (state === 'play') { msgEl.textContent = '勝負の途中では切り替えられないよ'; return; }
+  suddenDeath = !suddenDeath;
+  chips = suddenDeath ? 500 : 1000;
+  streak = 0; bet = 0;
+  save();
+  msgEl.textContent = suddenDeath
+    ? '💀 サドンデスモード！ チップ500、勝てば利益2倍。度胸勝負だよ'
+    : '通常モードに戻したよ。チップ1000からスタート';
+  render();
+});
+buildDeck();
+render();
+</script>
+</body>
+</html>
