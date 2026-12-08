@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ポン・ラリー</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: linear-gradient(160deg, #0f2027, #203a43, #2c5364);
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 10px 28px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1 { font-size: 1.7rem; letter-spacing: .08em; margin-bottom: 2px; }
+  .sub { font-size: .85rem; opacity: .85; margin-bottom: 12px; }
+  .scoreboard {
+    display: flex; gap: 14px; align-items: stretch; justify-content: center;
+    flex-wrap: wrap; margin-bottom: 10px; width: 100%; max-width: 640px;
+  }
+  .score-card {
+    background: rgba(255,255,255,.10);
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 14px;
+    padding: 8px 18px;
+    text-align: center;
+    min-width: 110px;
+  }
+  .score-card .label { font-size: .75rem; opacity: .85; }
+  .score-card .num { font-size: 1.9rem; font-weight: 800; line-height: 1.1; }
+  .score-card.you .num { color: #7ef0c9; }
+  .score-card.cpu .num { color: #ffb3c1; }
+  .score-card.rally .num { color: #ffe066; font-size: 1.4rem; }
+  .court-wrap {
+    position: relative;
+    width: 100%; max-width: 640px;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    border: 2px solid rgba(255,255,255,.35);
+    background: #123;
+  }
+  canvas { display: block; width: 100%; height: auto; touch-action: none; }
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(5, 20, 30, .55);
+    text-align: center; padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay .big { font-size: 1.6rem; font-weight: 800; margin-bottom: 8px; }
+  .overlay .small { font-size: .95rem; opacity: .92; margin-bottom: 14px; line-height: 1.6; }
+  .btn {
+    background: #ffb703; color: #222; border: none; border-radius: 999px;
+    font-size: 1.05rem; font-weight: 800; padding: 12px 30px; cursor: pointer;
+    box-shadow: 0 4px 0 #c98f00;
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #c98f00; }
+  .controls {
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+    margin-top: 12px; max-width: 640px;
+  }
+  .chip {
+    background: rgba(255,255,255,.12); color: #fff;
+    border: 1.5px solid rgba(255,255,255,.4); border-radius: 999px;
+    padding: 8px 16px; font-size: .95rem; cursor: pointer; font-weight: 700;
+  }
+  .chip.active { background: #7ef0c9; color: #123; border-color: #7ef0c9; }
+  .chip.util { background: rgba(255,255,255,.22); }
+  .rules {
+    margin-top: 14px; max-width: 640px; width: 100%;
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 14px; padding: 12px 16px;
+    font-size: .88rem; line-height: 1.75;
+  }
+  .rules b { color: #ffe066; }
+</style>
+</head>
+<body>
+  <h1>🏓 ポン・ラリー</h1>
+  <div class="sub">CPUとボールを打ち合うラリーゲーム。先に5点取った方の勝ち！</div>
+
+  <div class="scoreboard">
+    <div class="score-card you"><div class="label">あなた</div><div class="num" id="scoreYou">0</div></div>
+    <div class="score-card rally"><div class="label">ラリー回数</div><div class="num"><span id="rallyNow">0</span> 回</div><div class="label">自己ベスト <span id="rallyBest">0</span> 回</div></div>
+    <div class="score-card cpu"><div class="label">CPU</div><div class="num" id="scoreCpu">0</div></div>
+  </div>
+
+  <div class="court-wrap">
+    <canvas id="court" width="800" height="500"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="big" id="ovTitle">ポン・ラリー</div>
+      <div class="small" id="ovText">下のバーがあなた。マウス・指・←→キーで動かして、<br>ボールを打ち返そう。先に5点で勝ち！</div>
+      <button class="btn" id="ovBtn">スタート</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="chip diff" data-diff="easy">やさしい</button>
+    <button class="chip diff active" data-diff="normal">ふつう</button>
+    <button class="chip diff" data-diff="hard">つよい</button>
+    <button class="chip diff" data-diff="max">最強</button>
+    <button class="chip util" id="pauseBtn">⏸ ポーズ</button>
+    <button class="chip util" id="resetBtn">↺ リセット</button>
+    <button class="chip util" id="soundBtn">🔊 音ON</button>
+  </div>
+
+  <div class="rules">
+    <b>遊び方</b><br>
+    ・バーはマウス・指の動き、または ← → キーで左右に動くよ。<br>
+    ・バーの当たる位置でボールの角度が変わる。端で打つと斜めに飛ぶよ。<br>
+    ・打ち返すたびにボールは少し速くなる。ラリー回数が自己ベストの記録になるよ。<br>
+    ・相手が打ち損ねたら1点。先に5点取った方の勝ち！
+  </div>
+
+<script>
+"use strict";
+// ===== 基本設定 =====
+var W = 800, H = 500;
+var cv = document.getElementById("court");
+var ctx = cv.getContext("2d");
+
+var scoreYouEl = document.getElementById("scoreYou");
+var scoreCpuEl = document.getElementById("scoreCpu");
+var rallyNowEl = document.getElementById("rallyNow");
+var rallyBestEl = document.getElementById("rallyBest");
+var overlay = document.getElementById("overlay");
+var ovTitle = document.getElementById("ovTitle");
+var ovText = document.getElementById("ovText");
+var ovBtn = document.getElementById("ovBtn");
+var pauseBtn = document.getElementById("pauseBtn");
+var resetBtn = document.getElementById("resetBtn");
+var soundBtn = document.getElementById("soundBtn");
+
+// 難易度：CPUの速さ・狙いのズレ・ボールの初速
+var DIFFS = {
+  easy:   { cpuSpeed: 3.4, err: 30, ball: 5.0, playerSpeed: 11, accel: 1.05, cap: 13, label: "やさしい" },
+  normal: { cpuSpeed: 4.8, err: 15, ball: 5.6, playerSpeed: 11, accel: 1.05, cap: 13, label: "ふつう" },
+  hard:   { cpuSpeed: 6.6, err: 6,  ball: 6.2, playerSpeed: 11, accel: 1.05, cap: 13, label: "つよい" },
+  max:    { cpuSpeed: 8.8, err: 2,  ball: 7.4, playerSpeed: 11, accel: 1.08, cap: 17, label: "最強" }
+};
+var diffKey = "normal";
+
+// ===== 状態 =====
+var PADDLE_W = 118, PADDLE_H = 14;
+var player = { x: W / 2 - PADDLE_W / 2, y: H - 26, w: PADDLE_W, h: PADDLE_H };
+var cpu    = { x: W / 2 - PADDLE_W / 2, y: 12,      w: PADDLE_W, h: PADDLE_H };
+var ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 9, speed: 5.6 };
+var targetX = W / 2;       // プレイヤーバーの目標位置（中心）
+var keyDir = 0;            // キー入力 -1/0/1
+var scoreYou = 0, scoreCpu = 0;
+var rally = 0;
+var best = 0;
+try { best = parseInt(localStorage.getItem("ponrally_best_v1") || "0", 10) || 0; } catch (e) { best = 0; }
+var running = false;       // 試合中かどうか
+var paused = false;
+var waiting = false;       // サーブ待ち
+var over = false;
+var soundOn = true;
+try { soundOn = localStorage.getItem("ponrally_sound_v1") !== "off"; } catch (e) { soundOn = true; }
+var confetti = [];
+
+// ===== 音（WebAudioの短いビープ） =====
+var AC = null;
+function beep(freq, dur) {
+  if (!soundOn) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = "square"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.06, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + dur);
+  } catch (e) { /* 音が出なくてもゲームは続ける */ }
+}
+
+// ===== サーブ =====
+function serve(toPlayer) {
+  // サーブのたびにプレイヤーのバーは真ん中から始める（本人希望 2026-11-21）
+  player.x = W / 2 - player.w / 2;
+  targetX = W / 2;
+  ball.x = W / 2; ball.y = H / 2;
+  ball.speed = DIFFS[diffKey].ball;
+  var ang = (Math.random() * 50 - 25) * Math.PI / 180; // 上下方向から±25度
+  ball.vx = ball.speed * Math.sin(ang);
+  ball.vy = ball.speed * Math.cos(ang) * (toPlayer ? 1 : -1);
+  rally = 0;
+  updateScore();
+  waiting = true;
+  setTimeout(function () { waiting = false; }, 750);
+}
+
+function updateScore() {
+  scoreYouEl.textContent = scoreYou;
+  scoreCpuEl.textContent = scoreCpu;
+  rallyNowEl.textContent = rally;
+  rallyBestEl.textContent = best;
+}
+
+// ===== 得点・勝敗 =====
+function point(scoredByPlayer) {
+  if (scoredByPlayer) { scoreYou++; beep(880, 0.18); }
+  else { scoreCpu++; beep(180, 0.22); }
+  if (rally > best) {
+    best = rally;
+    try { localStorage.setItem("ponrally_best_v1", String(best)); } catch (e) {}
+  }
+  updateScore();
+  if (scoreYou >= 5 || scoreCpu >= 5) {
+    endMatch(scoreYou >= 5);
+  } else {
+    serve(!scoredByPlayer); // 点を取られた側へサーブ
+  }
+}
+
+function endMatch(youWin) {
+  running = false; over = true;
+  if (youWin) launchConfetti();
+  ovTitle.textContent = youWin ? "🎉 あなたの勝ち！" : "CPUの勝ち…！";
+  ovText.innerHTML = "スコア " + scoreYou + " - " + scoreCpu +
+    "<br>ラリー自己ベストは " + best + " 回だよ。もう一回やる？";
+  ovBtn.textContent = "もう一回";
+  overlay.classList.remove("hidden");
+}
+
+// ===== 紙吹雪 =====
+function launchConfetti() {
+  confetti = [];
+  var colors = ["#ffe066", "#7ef0c9", "#ffb3c1", "#8ecae6", "#ffffff"];
+  for (var i = 0; i < 90; i++) {
+    confetti.push({
+      x: Math.random() * W, y: -20 - Math.random() * 120,
+      vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3,
+      s: 5 + Math.random() * 6, c: colors[i % colors.length],
+      rot: Math.random() * Math.PI
+    });
+  }
+}
+
+// ===== 更新 =====
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function update() {
+  if (!running || paused || over) return;
+  var d = DIFFS[diffKey];
+
+  // プレイヤー：キー入力があればキー優先、なければ目標位置へ
+  if (keyDir !== 0) {
+    targetX = clamp(player.x + player.w / 2 + keyDir * d.playerSpeed, player.w / 2, W - player.w / 2);
+  }
+  var pc = player.x + player.w / 2;
+  pc += clamp(targetX - pc, -d.playerSpeed, d.playerSpeed);
+  player.x = clamp(pc - player.w / 2, 0, W - player.w);
+
+  if (waiting) return;
+
+  // CPU：ボールが向かってくるときだけ狙う。たまに狙いがズレる
+  var cpuCenter = cpu.x + cpu.w / 2;
+  var cpuTarget = W / 2;
+  if (ball.vy < 0) {
+    cpuTarget = ball.x + Math.sin(performance.now() / 280) * d.err;
+  }
+  cpuCenter += clamp(cpuTarget - cpuCenter, -d.cpuSpeed, d.cpuSpeed);
+  cpu.x = clamp(cpuCenter - cpu.w / 2, 0, W - cpu.w);
+
+  // ボール移動
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  // 左右の壁
+  if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); beep(300, 0.05); }
+  if (ball.x + ball.r > W) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); beep(300, 0.05); }
+
+  // プレイヤーのバー（下）
+  if (ball.vy > 0 &&
+      ball.y + ball.r >= player.y && ball.y + ball.r <= player.y + player.h + 10 &&
+      ball.x >= player.x - ball.r && ball.x <= player.x + player.w + ball.r) {
+    bounce(player, -1);
+  }
+  // CPUのバー（上）
+  if (ball.vy < 0 &&
+      ball.y - ball.r <= cpu.y + cpu.h && ball.y - ball.r >= cpu.y - 10 &&
+      ball.x >= cpu.x - ball.r && ball.x <= cpu.x + cpu.w + ball.r) {
+    bounce(cpu, 1);
+  }
+
+  // 得点判定
+  if (ball.y - ball.r > H) point(false);      // 下に抜けた＝CPUの点
+  else if (ball.y + ball.r < 0) point(true);   // 上に抜けた＝あなたの点
+}
+
+// バーで跳ね返す（当たった位置で角度が変わる）
+function bounce(paddle, dirY) {
+  var rel = clamp((ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2), -1, 1);
+  ball.speed = Math.min(ball.speed * DIFFS[diffKey].accel, DIFFS[diffKey].cap);
+  var ang = rel * (Math.PI / 3); // 最大60度
+  ball.vx = ball.speed * Math.sin(ang);
+  ball.vy = dirY * ball.speed * Math.cos(ang);
+  ball.y = (dirY < 0) ? paddle.y - ball.r : paddle.y + paddle.h + ball.r;
+  rally++;
+  if (rally > best) {
+    best = rally;
+    try { localStorage.setItem("ponrally_best_v1", String(best)); } catch (e) {}
+  }
+  updateScore();
+  beep(dirY < 0 ? 520 : 440, 0.06);
+}
+
+// ===== 描画 =====
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function draw() {
+  // コート
+  ctx.fillStyle = "#14425a";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,255,255,.35)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 12]);
+  ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 56, 0, Math.PI * 2); ctx.stroke();
+
+  // CPUバー
+  ctx.fillStyle = "#ff8fa3";
+  roundRect(cpu.x, cpu.y, cpu.w, cpu.h, 7); ctx.fill();
+  // プレイヤーバー
+  ctx.fillStyle = "#38e0ae";
+  roundRect(player.x, player.y, player.w, player.h, 7); ctx.fill();
+
+  // ボール
+  ctx.fillStyle = "#ffe066";
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 2; ctx.stroke();
+
+  // 紙吹雪
+  for (var i = 0; i < confetti.length; i++) {
+    var c = confetti[i];
+    c.x += c.vx; c.y += c.vy; c.rot += 0.1;
+    ctx.save();
+    ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.fillStyle = c.c;
+    ctx.fillRect(-c.s / 2, -c.s / 2, c.s, c.s * 0.6);
+    ctx.restore();
+  }
+  confetti = confetti.filter(function (c) { return c.y < H + 30; });
+
+  if (paused && running) {
+    ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 40px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ポーズ中", W / 2, H / 2);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ===== 入力 =====
+function pointerToGameX(clientX) {
+  var rect = cv.getBoundingClientRect();
+  return (clientX - rect.left) * (W / rect.width);
+}
+cv.addEventListener("pointermove", function (e) {
+  targetX = clamp(pointerToGameX(e.clientX), player.w / 2, W - player.w / 2);
+});
+cv.addEventListener("pointerdown", function (e) {
+  targetX = clamp(pointerToGameX(e.clientX), player.w / 2, W - player.w / 2);
+});
+window.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowLeft") { keyDir = -1; e.preventDefault(); }
+  if (e.key === "ArrowRight") { keyDir = 1; e.preventDefault(); }
+});
+window.addEventListener("keyup", function (e) {
+  if (e.key === "ArrowLeft" && keyDir === -1) keyDir = 0;
+  if (e.key === "ArrowRight" && keyDir === 1) keyDir = 0;
+});
+
+// ===== ボタン =====
+function startMatch() {
+  scoreYou = 0; scoreCpu = 0; rally = 0;
+  over = false; paused = false; running = true;
+  pauseBtn.textContent = "⏸ ポーズ";
+  overlay.classList.add("hidden");
+  updateScore();
+  serve(Math.random() < 0.5);
+}
+ovBtn.addEventListener("click", startMatch);
+
+pauseBtn.addEventListener("click", function () {
+  if (!running || over) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? "▶ 再開" : "⏸ ポーズ";
+});
+resetBtn.addEventListener("click", function () {
+  running = false; over = false; paused = false;
+  scoreYou = 0; scoreCpu = 0; rally = 0;
+  ball.x = W / 2; ball.y = H / 2; ball.vx = 0; ball.vy = 0;
+  player.x = W / 2 - player.w / 2;
+  targetX = W / 2;
+  pauseBtn.textContent = "⏸ ポーズ";
+  updateScore();
+  ovTitle.textContent = "ポン・ラリー";
+  ovText.innerHTML = "下のバーがあなた。マウス・指・←→キーで動かして、<br>ボールを打ち返そう。先に5点で勝ち！";
+  ovBtn.textContent = "スタート";
+  overlay.classList.remove("hidden");
+});
+soundBtn.addEventListener("click", function () {
+  soundOn = !soundOn;
+  soundBtn.textContent = soundOn ? "🔊 音ON" : "🔇 音OFF";
+  try { localStorage.setItem("ponrally_sound_v1", soundOn ? "on" : "off"); } catch (e) {}
+});
+
+var diffBtns = document.querySelectorAll(".diff");
+diffBtns.forEach(function (b) {
+  b.addEventListener("click", function () {
+    diffBtns.forEach(function (x) { x.classList.remove("active"); });
+    b.classList.add("active");
+    diffKey = b.getAttribute("data-diff");
+  });
+});
+
+soundBtn.textContent = soundOn ? "🔊 音ON" : "🔇 音OFF";
+updateScore();
+</script>
+</body>
+</html>

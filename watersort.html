@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>色水ソートパズル</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent;}
+body {
+margin: 0; padding: 16px;
+font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+background: linear-gradient(180deg, #e0f2f7 0%, #fdf6ec 100%);
+color: #333; min-height: 100vh;
+display: flex; flex-direction: column; align-items: center;
+}
+h1 { font-size: 1.4rem; margin: 4px 0 2px;}
+.sub { color: #777; font-size: 0.85rem; margin-bottom: 10px; text-align: center;}
+.panel {
+background: #fff; border-radius: 16px; padding: 12px 16px;
+box-shadow: 0 2px 10px rgba(0,0,0,0.08); margin-bottom: 12px;
+width: 100%; max-width: 430px; text-align: center;
+}
+.row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center;}
+button {
+font-family: inherit; border: none; border-radius: 999px;
+padding: 9px 16px; font-size: 0.95rem; cursor: pointer;
+background: #eef2f5; color: #333; transition: transform.08s, background.15s;
+}
+button:active { transform: scale(0.96);}
+button.primary { background: #38b6c9; color: #fff; font-weight: bold;}
+button.diff { background: #eef2f5;}
+button.diff.on { background: #ffb84d; color: #fff; font-weight: bold;}
+.stats { font-size: 0.95rem; color: #555;}
+.stats b { color: #333; font-size: 1.1rem;}
+#board {
+display: flex; flex-wrap: wrap; gap: 14px 12px; justify-content: center;
+max-width: 430px; padding: 6px 2px 2px;
+}
+.tube {
+width: 52px; height: 156px;
+border: 3px solid #9db8c4; border-top: none;
+border-radius: 6px 6px 26px 26px;
+background: rgba(255,255,255,0.55);
+display: flex; flex-direction: column-reverse;
+cursor: pointer; position: relative;
+transition: transform.15s;
+overflow: hidden;
+}
+.tube::before {
+content: ""; position: absolute; top: 0; left: 0; right: 0; height: 8px;
+border-top: 3px solid #9db8c4;
+}
+.tube.sel { transform: translateY(-14px) scale(1.06); border-color: #ff9f1a; box-shadow: 0 6px 14px rgba(255,159,26,0.45);}
+
+.tube.sel::before { border-top-color: #ffb84d;}
+.tube.done { border-color: #7bc96f;}
+.tube.done::before { border-top-color: #7bc96f;}
+.seg { width: 100%; height: 25%;}
+.msg { font-size: 1.05rem; min-height: 1.6em; font-weight: bold; color: #2a9d8f; text-align: center;}
+.rules { font-size: 0.85rem; color: #666; line-height: 1.7; text-align: left;}
+.confetti { position: fixed; top: -10px; pointer-events: none; z-index: 99; animation: fall linear forwards;}
+@keyframes fall { to { transform: translateY(105vh) rotate(720deg);}}
+</style>
+</head>
+<body>
+<h1>🧪 色水ソートパズル</h1>
+<div class="sub">試験管の色水を移して、同じ色を1本にそろえよう</div>
+
+<div class="panel">
+<div class="row" style="margin-bottom:10px;">
+<button class="diff" data-n="4">4色 かんたん</button>
+<button class="diff on" data-n="6">6色 ふつう</button>
+<button class="diff" data-n="8">8色 むずかしい</button>
+</div>
+<div class="row">
+<button id="undoBtn">↩ もどす</button>
+<button id="resetBtn">🔄 リセット</button>
+<button id="newBtn" class="primary">✨ 新しいゲーム</button>
+</div>
+</div>
+
+<div class="panel stats">
+手数 <b id="moves">0</b>　／　自己ベスト <b id="best">―</b>
+</div>
+
+<div id="board"></div>
+<div class="msg" id="msg">試験管をタップして、色水を移してね</div>
+
+
+
+<div class="panel rules">
+<br>
+・試験管をタップして選び、もう1本をタップすると色水を注ぐよ。<br>
+・空っぽの管と、一番上が同じ色の管には、まとめて注げるよ。違う色の上にも、1つだけなら置けるよ。<br>
+・同じ色4つで1本そろったら完成。その色はもう動かさなくてOK。<br>
+・全部の色がそろったらクリア！
+</div>
+
+<script>
+"use strict";
+var CAP = 4; // 1本に入る色水の数
+var COLORS = [
+{ name: "あか", css: "#ef476f"},
+{ name: "あお", css: "#118ab2"},
+{ name: "きいろ", css: "#ffd166"},
+{ name: "みどり", css: "#06d6a0"},
+{ name: "むらさき", css: "#9b5de5"},
+{ name: "オレンジ", css: "#f4842b"},
+{ name: "ピンク", css: "#ff8fab"},
+{ name: "そらいろ", css: "#4cc9f0"}
+];
+
+var boardEl = document.getElementById("board");
+var movesEl = document.getElementById("moves");
+var bestEl = document.getElementById("best");
+var msgEl = document.getElementById("msg");
+
+var numColors = 6;
+var tubes = []; // 各管は色インデックスの配列（下→上）
+var initial = []; // リセット用
+var selected = -1;
+var moves = 0;
+var undoStack = []; // もどす用 {tubes, moves}
+var cleared = false;
+
+function deepCopy(a) { return a.map(function (t) { return t.slice();});}
+function topColor(t) { return t.length? t[t.length - 1]: -1;}
+function topRun(t) {
+if (!t.length) return 0;
+var c = t[t.length - 1], n = 0, i;
+for (i = t.length - 1; i >= 0 && t[i] === c; i--) n++;
+return n;
+}
+function isDoneTube(t) {
+return t.length === CAP && t.every(function (c) { return c === t[0];});
+}
+function isCleared() {
+return tubes.every(function (t) { return t.length === 0 || isDoneTube(t);});
+}
+
+/* 解ける配置の生成：完成状態から「逆向きの注ぎ」を繰り返して崩す。
+逆操作は必ず元に戻せるので、解が存在することが保証される。 */
+function scrambleOnce(n) {
+var i, t;
+var state = [];
+for (i = 0; i < n; i++) state.push([i, i, i, i]);
+state.push([]);
+state.push([]);
+var total = n + 2;
+var steps = 150;
+var s;
+for (s = 0; s < steps; s++) {
+var from = Math.floor(Math.random() * total);
+var to = Math.floor(Math.random() * total);
+if (from === to) continue;
+var src = state[from], dst = state[to];
+if (!src.length) continue;
+var space = CAP - dst.length;
+if (space <= 0) continue;
+var run = topRun(src);
+var amount;
+if (dst.length === 0) {
+amount = 1 + Math.floor(Math.random() * Math.min(run, space));
+} else {
+if (run < 2) continue; // 1つだけ動かすと戻せなくなる場合があるので避ける
+amount = 1 + Math.floor(Math.random() * Math.min(run - 1, space));
+}
+var color = src[src.length - 1];
+for (i = 0; i < amount; i++) { src.pop(); dst.push(color);}
+}
+return state;
+}
+
+function mixedCount(state) {
+var c = 0;
+state.forEach(function (t) {
+if (t.length > 1 && !t.every(function (x) { return x === t[0]; })) c++;
+});
+return c;
+}
+
+/* よく混ざった配置だけを採用する（本人の希望で「もっとバラバラ」に） */
+function generate(n) {
+var best = null, bestScore = -1, tries, st, sc, done;
+for (tries = 0; tries < 80; tries++) {
+st = scrambleOnce(n);
+sc = mixedCount(st);
+done = st.filter(function (t) { return isDoneTube(t); }).length;
+if (sc > bestScore) { bestScore = sc; best = st; }
+if (sc >= n && done <= 1) return st;
+}
+return best;
+}
+
+function newGame() {
+tubes = generate(numColors);
+initial = deepCopy(tubes);
+selected = -1;
+moves = 0;
+undoStack = [];
+cleared = false;
+msgEl.textContent = "試験管をタップして、色水を移してね";
+render();
+}
+
+function resetGame() {
+tubes = deepCopy(initial);
+selected = -1;
+moves = 0;
+undoStack = [];
+cleared = false;
+msgEl.textContent = "";
+render();
+}
+
+function canPour(f, t) {
+if (f === t) return false;
+var src = tubes[f], dst = tubes[t];
+if (!src.length) return false;
+if (dst.length >= CAP) return false;
+if (isDoneTube(src)) return false; // 完成した管は動かさない
+return true; // 空・同じ色はまとめて、違う色は1つだけ注げる（本人希望のルール）
+}
+
+function pour(f, t) {
+var src = tubes[f], dst = tubes[t];
+var amount;
+if (dst.length === 0 || topColor(dst) === topColor(src)) {
+amount = Math.min(topRun(src), CAP - dst.length);
+} else {
+amount = 1; // 違う色の上には1つだけ
+}
+var color = topColor(src);
+var i;
+for (i = 0; i < amount; i++) { src.pop(); dst.push(color);}
+}
+
+function onTube(i) {
+if (cleared) return;
+if (selected === -1) {
+if (tubes[i].length &&!isDoneTube(tubes[i])) selected = i;
+render();
+return;
+}
+if (selected === i) { selected = -1; render(); return;}
+if (canPour(selected, i)) {
+undoStack.push({ tubes: deepCopy(tubes), moves: moves});
+pour(selected, i);
+moves++;
+selected = -1;
+if (isCleared()) {
+cleared = true;
+onClear();
+}
+render();
+} else {
+// 注げない管を選んだら、そちらを選択し直す
+if (tubes[i].length &&!isDoneTube(tubes[i])) selected = i;
+render();
+}
+}
+
+function onClear() {
+msgEl.textContent = "🎉 クリア！ " + moves + "手でそろえたよ！";
+var key = "watersort_best_v1";
+var best = {};
+try { best = JSON.parse(localStorage.getItem(key) || "{}");} catch (e) { best = {};}
+if (!best[numColors] || moves < best[numColors]) {
+best[numColors] = moves;
+try { localStorage.setItem(key, JSON.stringify(best));} catch (e) {}
+}
+confetti();
+}
+
+function confetti() {
+var colors = ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#9b5de5"];
+var i, d;
+for (i = 0; i < 50; i++) {
+d = document.createElement("div");
+d.className = "confetti";
+d.style.left = Math.random() * 100 + "vw";
+d.style.width = d.style.height = (6 + Math.random() * 7) + "px";
+d.style.background = colors[i % colors.length];
+d.style.animationDuration = (1.6 + Math.random() * 1.8) + "s";
+document.body.appendChild(d);
+(function (el) { setTimeout(function () { el.remove();}, 3800);})(d);
+}
+}
+
+function render() {
+boardEl.innerHTML = "";
+tubes.forEach(function (t, i) {
+var div = document.createElement("div");
+div.className = "tube" + (i === selected? " sel": "") + (isDoneTube(t)? " done": "");
+t.forEach(function (c) {
+var seg = document.createElement("div");
+seg.className = "seg";
+seg.style.background = COLORS[c].css;
+div.appendChild(seg);
+});
+div.addEventListener("click", function () { onTube(i);});
+boardEl.appendChild(div);
+});
+movesEl.textContent = moves;
+var best = {};
+try { best = JSON.parse(localStorage.getItem("watersort_best_v1") || "{}");} catch (e) { best = {};}
+bestEl.textContent = best[numColors]? best[numColors] + "手": "―";
+}
+
+document.querySelectorAll("button.diff").forEach(function (b) {
+b.addEventListener("click", function () {
+document.querySelectorAll("button.diff").forEach(function (x) { x.classList.remove("on");});
+b.classList.add("on");
+numColors = parseInt(b.getAttribute("data-n"), 10);
+newGame();
+});
+});
+document.getElementById("newBtn").addEventListener("click", newGame);
+document.getElementById("resetBtn").addEventListener("click", resetGame);
+document.getElementById("undoBtn").addEventListener("click", function () {
+if (!undoStack.length) return;
+var h = undoStack.pop();
+tubes = h.tubes;
+moves = h.moves;
+selected = -1;
+cleared = false;
+msgEl.textContent = "";
+render();
+});
+
+newGame();
+</script>
+</body>
+</html>
