@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>しりとり対戦</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; background: linear-gradient(160deg, #fdf6e3, #ffe9f0); min-height: 100vh; color: #333; padding: 16px; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 1.7rem; margin: 8px 0 4px; }
+  .sub { text-align: center; color: #888; font-size: .85rem; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.08); margin-bottom: 14px; }
+  .status { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .chain { font-size: 1.1rem; font-weight: bold; }
+  .chain span { color: #e75480; font-size: 1.5rem; }
+  .best { color: #888; font-size: .85rem; }
+  .next-box { text-align: center; padding: 14px 0 6px; }
+  .next-label { color: #888; font-size: .85rem; }
+  .next-kana { font-size: 3.2rem; font-weight: bold; color: #e75480; line-height: 1.15; }
+  .timerbar { height: 10px; background: #f3d9e2; border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .timerfill { height: 100%; background: #e75480; width: 100%; transition: width .2s linear; }
+  .timerfill.low { background: #e53935; }
+  .msg { text-align: center; min-height: 1.6em; font-weight: bold; margin: 8px 0; }
+  .msg.err { color: #e53935; }
+  .msg.good { color: #2e9e5b; }
+  .inputrow { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; font-size: 1.2rem; padding: 12px; border: 2px solid #f3c3d3; border-radius: 12px; outline: none; min-width: 0; }
+  input[type=text]:focus { border-color: #e75480; }
+  button { font-family: inherit; cursor: pointer; border: none; border-radius: 12px; font-weight: bold; }
+  .btn-main { background: #e75480; color: #fff; font-size: 1.1rem; padding: 12px 20px; }
+  .btn-sub { background: #f1f1f1; color: #555; font-size: .9rem; padding: 10px 14px; }
+  .btn-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  select { font-family: inherit; font-size: .95rem; padding: 8px; border-radius: 8px; border: 2px solid #f3c3d3; }
+  .settings { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: .9rem; }
+  .history { display: flex; flex-wrap: wrap; gap: 6px; }
+  .word { background: #fdf0f4; border: 1px solid #f3c3d3; border-radius: 999px; padding: 4px 10px; font-size: .9rem; }
+  .word.cpu { background: #eef4ff; border-color: #bcd2f5; }
+  .word.last { outline: 2px solid #e75480; }
+  .arrow { color: #bbb; align-self: center; }
+  .rules { font-size: .82rem; color: #777; line-height: 1.7; }
+  .over { text-align: center; font-size: 1.3rem; font-weight: bold; padding: 10px 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔤 しりとり対戦</h1>
+  <p class="sub">CPUと交互にしりとり。「ん」で終わったら負けだよ</p>
+
+  <div class="card">
+    <div class="settings">
+      <label>難易度
+        <select id="difficulty">
+          <option value="easy">やさしい</option>
+          <option value="normal" selected>ふつう</option>
+          <option value="hard">つよい</option>
+        </select>
+      </label>
+      <label>タイマー
+        <select id="timerSetting">
+          <option value="on" selected>あり（20秒）</option>
+          <option value="off">なし</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="status">
+      <div class="chain">チェーン <span id="chainCount">0</span></div>
+      <div class="best">ベスト: <span id="bestCount">0</span></div>
+    </div>
+    <div class="next-box">
+      <div class="next-label" id="nextLabel">最初の単語を自由に入れてね</div>
+      <div class="next-kana" id="nextKana">？</div>
+      <div class="timerbar" id="timerBar"><div class="timerfill" id="timerFill"></div></div>
+    </div>
+    <div class="msg" id="message"></div>
+    <div id="playArea">
+      <div class="inputrow">
+        <input type="text" id="wordInput" placeholder="ひらがな・カタカナで入力" autocomplete="off">
+        <button class="btn-main" id="submitBtn">出す</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn-sub" id="giveupBtn">あきらめる</button>
+        <button class="btn-sub" id="restartBtn">最初から</button>
+      </div>
+    </div>
+    <div id="overArea" class="hidden">
+      <div class="over" id="overText"></div>
+      <div class="btn-row"><button class="btn-main" id="againBtn">もう一度あそぶ</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:bold; margin-bottom:8px;">📚 使った単語</div>
+    <div class="history" id="history"></div>
+  </div>
+
+  <div class="card rules">
+    <b>ルール</b><br>
+    ・前の単語の最後の文字から始まる単語を出す<br>
+    ・小さい文字（ゃゅょなど）は大きい文字として判定。「ー」で終わる単語は直前の母音の文字から<br>
+    ・濁点の違いは区別しない（「が」終わり→「か」でもOK）<br>
+    ・「ん」で終わる単語を出したら負け。同じ単語は2回使えないよ
+  </div>
+</div>
+
+<script>
+"use strict";
+// ===== かな変換ユーティリティ =====
+function toHiragana(s) {
+  return s.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+const SMALL = { "ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","っ":"つ","ゎ":"わ" };
+const DAKU = { "が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う" };
+const VOWEL = {};
+[["あ","あかさたなはまやらわがざだばぱ"],["い","いきしちにひみりゐぎじぢびぴ"],["う","うくすつぬふむゆるぐずづぶぷ"],["え","えけせてねへめれゑげぜでべぺ"],["お","おこそとのほもよろをごぞどぼぽ"]].forEach(([v, chars]) => { for (const c of chars) VOWEL[c] = v; });
+function baseKana(ch) { return DAKU[ch] || ch; }
+function bigKana(ch) { return SMALL[ch] || ch; }
+// 単語の「しりとり上の最後の文字」を返す（ー・小さい文字を解決）
+function lastKana(word) {
+  let i = word.length - 1;
+  let ch = word[i];
+  if (ch === "ー") {
+    // 直前の文字の母音
+    let prev = word[i - 1];
+    prev = bigKana(baseKana(prev));
+    return VOWEL[prev] || "あ";
+  }
+  return bigKana(ch);
+}
+function firstKana(word) { return bigKana(word[0]); }
+
+// ===== CPU辞書（カテゴリ別・実在の名詞のみ） =====
+const THEME_DICTS = {"食べ物": {"あ": ["あいすくりーむ", "あさり", "あじ", "あなご", "あぶらあげ", "あめ", "あゆ", "あられ", "あわび", "あんかけ", "あんず", "あんにんどうふ", "あんみつ"], "い": ["いか", "いかめし", "いくら", "いちご", "いちじく", "いなりずし", "いも", "いももち", "いわし"], "う": ["ういろう", "ういんなー", "うすあげ", "うなぎ", "うに", "うのはな", "うめ", "うめしゅ", "うめぼし"], "え": ["えだまめ", "えのき", "えび", "えびかつ", "えびせんべい", "えびちり", "えびぴらふ", "えびふらい", "えびまよ"], "お": ["おかき", "おかし", "おかず", "おかゆ", "おこめ", "おさけ", "おしるこ", "おすし", "おせち", "おせんべい", "おちゃ", "おちゃづけ", "おとうふ", "おにぎり", "おはぎ", "おひたし", "おべんとう", "おむすび", "おむれつ", "おやき", "おやつ", "おろし"], "か": ["かき", "かきあげ", "かきごおり", "かきのたね", "かきのはずし", "かきふらい", "かきもち", "かくてき", "かくに", "かすてら", "かずのこ", "かたやきそば", "かっぱまき", "かつおぶし", "かつかれー", "かつれつ", "かにあんかけ", "かにかま", "かにころっけ", "かにしゃぶ", "かにすき", "かにたま", "かにみそ", "かにめし", "かばやき", "かぶ", "かぼちゃ", "かまぼこ", "かまめし", "かまんべーる", "からあげ", "からしな", "からしめんたいこ", "からすみ", "かれー", "かれーらいす"], "き": ["きくらげ", "きなこ", "きなこもち", "きぬごしどうふ", "きのこ", "きびだんご", "きびなご", "きびもち", "きむち", "きむちなべ", "きも", "きもやき", "きゃべつ", "きゅうり", "きょうざ", "きりたんぽ", "きんぴらごぼう", "きんめだい", "ぎゅうすじ", "ぎゅうにく", "ぎゅうにこみ", "ぎゅうにゅう"], "く": ["くさや", "くしあげ", "くしだんご", "くしやき", "くじら", "くずきり", "くずもち", "くずゆ", "くり", "くるみ", "くるみもち", "くろごま", "くろざとう", "くろまめ", "くろみつ", "くわい"], "け": ["けちゃっぷ", "けんちんじる", "けーき", "げそ", "げんまい", "げんまいちゃ"], "こ": ["こいこく", "こいのあらい", "こいも", "こおりどうふ", "こおりもち", "こがねもち", "こしょう", "こんにゃく", "こんにゃくぜりー", "こんぶ", "こんぶちゃ", "こんぶまき", "ごへいもち", "ごぼう", "ごぼうさらだ", "ごぼうちゃ", "ごま", "ごまあいす", "ごまあえ", "ごまあぶら", "ごましお", "ごまどうふ"], "さ": ["さくらもち", "さくらんぼ", "さしみ", "さとう", "さとうきび", "さとうづけ", "さば", "さばずし", "さばのたつたあげ", "さばみそに", "さやえんどう", "さゆ", "さわら", "さわらさいきょうやき", "ざるそば"], "し": ["しお", "しおあじ", "しおから", "しおこうじ", "しおさば", "しおざけ", "しおにぎり", "しおまめ", "しおやきそば", "ししとう", "ししなべ", "ししにく", "ししゃも", "しじみ", "しじみじる", "しそ", "しそじゅーす", "しそまき", "したびらめ", "しちみ", "しちみとうがらし", "しっぽくそば", "しめさば", "しめじ", "しもふりにく", "しゃけ", "しゃけおにぎり", "しゃけちゃづけ", "しゃけふれーく", "しゃけべんとう", "しゃぶしゃぶ", "しゅうまい", "しゅんぎく", "しょうが", "しょうがやき", "しょうがゆ", "しょうゆ", "しょうゆせんべい", "しらす", "しらすおろし", "しらたき", "しらたま", "しらたまこ", "しらぬい", "しるこ", "しろごま", "しろざとう", "しろみ", "しろみそ", "しんしょうが", "しんじょう", "しんたまねぎ", "しんまい"], "す": ["すあま", "すいか", "すうぷ", "すうぷかれー", "すきやき", "すし", "すしめし", "すじこ", "すじにく", "すじにこみ", "すずき", "すだち", "すだちじゅーす", "すだちそば", "すなぎも", "すなっくがし", "すのもの", "すぱいす", "すぱいすかれー", "すぱげってぃ", "すぱげってぃさらだ", "すぶた"], "せ": ["せいろそば", "せいろむし", "せり", "せりのおひたし", "せろり", "せろりさらだ", "せんべい", "せんべいじる", "せんまい", "せんまいさし", "ぜんざい", "ぜんまい", "ぜんまいのにもの"], "そ": ["そうざい", "そうざいや", "そうす", "そうすやきそば", "そうめんさらだ", "そば", "そばがき", "そばきり", "そばちゃ", "そばつゆ", "そぼろ", "そぼろあんかけ", "そぼろに", "そぼろべんとう", "そらまめ", "そーせーじ"], "た": ["たい", "たいやき", "たけのこ", "たけのこに", "たまご", "たまごさらだ", "たまごさんど", "たまごじる", "たまごすーぷ", "たまごとうふ", "たまごぼーろ", "たまごやき", "たまねぎ", "たまねぎさらだ", "たまねぎすーぷ", "たまり", "たまりじょうゆ", "たらこ", "たらこすぱげってぃ", "たらこぱすた", "たらのめ", "たんしお", "たんしちゅー", "たんすてーき"], "ち": ["ちくわ", "ちくわぶ", "ちぢみ", "ちまき", "ちゃあしゅう", "ちゃそば", "ちゃづけ", "ちゃまめ", "ちゃわんむし", "ちーず", "ちーずけーき", "ちーずたっかるび", "ちーずぴざ", "ちーずふぉんでゅ", "ちーずりぞっと"], "つ": ["つくだに", "つくね", "つけもの", "つけものや", "つぼやき", "つみれ", "つみれじる", "つみれなべ", "つめたいさらだ", "つめたいすーぷ", "つめたいそば", "つめたいちゃ", "つめたいぱすた"], "て": ["てっかまき", "てっぽうじる", "てばさき", "てばさきからあげ", "てばもと", "てまき", "てまきずし", "てりやき", "てりやきばーがー", "てんかす", "てんつゆ", "てんぷら", "てんぷらこ", "てんぷらそば", "てんむす", "でんがく", "でんがくじる", "でんがくみそ"], "と": ["とうがらし", "とうがらしあぶら", "とうがらしそーす", "とうがらしみそ", "とうがんじる", "とうがんすーぷ", "とうがんに", "とうきび", "とうふ", "とうふあんかけ", "とうふかまぼこ", "とうふきんちゃく", "とうふけーき", "とうふさらだ", "とうふすてーき", "とうふなべ", "とうふはんばーぐ", "とうふめし", "とうふや", "とうふよう", "とうふりょうり", "とうもろこし", "とうもろこしあげ", "とうもろこしすーぷ", "とうもろこしちゃ", "とうもろこしばたー", "とうもろこしやき"]}, "動物": {"あ": ["あいあい", "あいなめ", "あおうみがめ", "あおざめ", "あおじ", "あおだいしょう", "あおばずく", "あおりいか", "あかうみがめ", "あかえい", "あかがい", "あかがえる", "あげはちょう", "あさり", "あざらし", "あしか", "あしながばち", "あじ", "あなご", "あぶ", "あぶらぜみ", "あほうどり", "あまがえる", "あめんぼ", "あゆ", "あらいぐま", "あり", "あるぱか", "あわび"], "い": ["いいだこ", "いか", "いぐあな", "いしだい", "いなご", "いぬ", "いのしし", "いもり", "いわがき", "いわし", "いわな", "いんこ"], "う": ["うぉんばっと", "うぐい", "うぐいす", "うさぎ", "うし", "うしがえる", "うなぎ", "うま", "うまづらはぎ", "うみがめ", "うみねこ", "うみへび"], "え": ["えい", "えなが", "えみゅー"], "お": ["おいかわ", "おおかみ", "おおすずめばち", "おおとかげ", "おおむらさき", "おおるり", "おおわし", "おかめいんこ", "おこぜ", "おじろわし", "おなが", "おにぐも"], "か": ["かえる", "かき", "かけす", "かさご", "かささぎ", "かじき", "かっこう", "かつお", "かなへび", "かなりあ", "かば", "かぴばら", "かぶとむし", "かまきり", "かます", "かみきりむし", "かめ", "かめむし", "かもめ", "からす", "からすあげは", "かれい", "かわうそ", "かわせみ", "かわはぎ", "かんがるー", "かんぱち", "ががんぼ", "がびある"], "き": ["きあげは", "きつね", "きはだ", "きばしり", "きびたき", "きりぎりす", "きーうぃ", "ぎんだら"], "く": ["くえ", "くま", "くまぜみ", "くまばち", "くも", "くろだい", "くろまぐろ", "くわがた"], "け": ["けんさきいか", "げんごろう", "げんじぼたる"], "こ": ["こあら", "こい", "こういか", "こおろぎ", "こがら", "このしろ", "こはだ", "こもどおおとかげ", "ごきぶり", "ごじゅうから", "ごりら"], "さ": ["さい", "さけ", "さざえ", "さそり", "さっぱ", "さば", "さめ", "さる", "さわら", "さんま"], "し": ["しいら", "しか", "しじみ", "しじゅうから", "したびらめ", "しまうま", "しゅもくざめ", "しょうじょうばえ", "しらうお", "しらみ", "しろあり", "しろふくろう", "じゃがー", "じゅうしまつ", "じょろうぐも", "じんべえざめ"], "す": ["すずき", "すずむし", "すずめ", "すずめばち"], "せ": ["せいうち", "せきせいいんこ", "せみ"], "そ": ["そい", "ぞう"], "た": ["たいまい", "たいらぎ", "たがめ", "たこ", "たちうお", "たなご", "たぬき", "たまむし", "たらんちゅら", "だちょう", "だに"], "ち": ["ちょうげんぼう", "ちんぱんじー", "ちーたー"], "つ": ["つくつくぼうし", "つばめ"], "て": ["てぐー", "てながざる", "てんとうむし"], "と": ["とかげ", "とこぶし", "とど", "とのさまがえる", "とび", "とら", "とらざめ", "とらふぐ", "とりがい", "とんぼ", "どじょう"], "な": ["ななほしてんとう", "なまず"], "に": ["にじます", "にほんざる"], "ね": ["ねこ", "ねこざめ", "ねずみ"], "の": ["のすり", "のみ"], "は": ["はえ", "はがつお", "はと", "はぶ", "はまぐり", "はまち", "はむすたー", "はも", "はや", "はやぶさ", "ばった", "ぱんだ"], "ひ": ["ひがら", "ひきがえる", "ひぐらし", "ひつじ", "ひばり", "ひひ", "ひょう", "ひょうもんだこ", "ひらまさ", "ひらめ", "びんちょう", "びーばー"], "ふ": ["ふぇれっと", "ふくろう", "ふぐ", "ふな", "ぶた", "ぶだい", "ぶっぽうそう", "ぶよ", "ぶり", "ぶんちょう"], "へ": ["へいけぼたる", "へび", "へらぶな"], "ほ": ["ほおじろ", "ほおじろざめ", "ほしがらす", "ほたて", "ほたる", "ほたるいか", "ほっけ", "ほととぎす", "ぼら"], "ま": ["まぐろ", "ます", "まだい", "まだら", "まつむし", "まむし", "まるはなばち", "まんた", "まんどりる"], "み": ["みずかまきり", "みずすまし", "みずだこ", "みそさざい", "みつばち", "みなみまぐろ", "みみずく", "みるがい", "みんみんぜみ"], "む": ["むかで"], "め": ["めかじき", "めがねざる", "めじろ", "めばち", "めばる", "めんだこ"], "も": ["もるもっと", "もんしろちょう"], "や": ["やぎ", "やすで", "やまかがし", "やまがら", "やまめ", "やもり", "やりいか"], "ゆ": ["ゆすりか", "ゆりかもめ"], "よ": ["よたか"], "ら": ["らくだ", "らっこ", "らま"], "り": ["りくがめ", "りす"], "れ": ["れっさーぱんだ"], "わ": ["わかさぎ", "わしみみずく", "わに"]}, "国・地域": {"あ": ["あいち", "あおもり", "あきた", "あてね", "あぶだび", "あむすてるだむ", "あめりか", "あゆたや"], "い": ["いぎりす", "いすたんぶーる", "いたりあ", "いばらき", "いぽー", "いわて", "いんど", "いんどねしあ"], "う": ["うみ"], "え": ["えじぷと", "えひめ"], "お": ["おおいた", "おおさか", "おかやま", "おきなわ", "おすろ", "おらんだ", "おーすとらりあ"], "か": ["かいろ", "かがわ", "かごしま", "かすが", "かとまんず", "かながわ", "からち", "かんこく", "かんちゃなぶりー", "かんぼじあ"], "き": ["きゅーば", "きょうと", "ぎふ", "ぎりしゃ"], "く": ["くあらるんぷーる", "くまもと", "ぐんま"], "け": ["けにあ"], "こ": ["こうち", "こすたりか", "こたきなばる", "こるかた", "ころんびあ", "ころんぼ", "ごあ"], "さ": ["さいたま", "さうじあらびあ", "さが", "さっぽろ"], "し": ["しが", "しずおか", "しどにー", "しまね", "しんがぽーる", "じゃかるた"], "す": ["すいす", "すとっくほるむ", "すらばや", "すりらんか"], "せ": ["せぶ", "せんだい"], "そ": ["そろ"], "た": ["たい", "だざいふ", "だっか", "だばお"], "ち": ["ちぇんない", "ちぇんまい", "ちぇんらい", "ちば", "ちゅうごく", "ちり"], "て": ["てるあびぶ", "でりー", "でんぱさーる", "でんまーく"], "と": ["とうきょう", "とくしま", "とちぎ", "とっとり", "とるこ", "とろんと", "どいつ", "どばい", "どーは"], "な": ["ないろび", "ながさき", "ながの", "なごや", "なら"], "に": ["にいがた", "にゅーじーらんど", "にゅーよーく"], "ね": ["ねぱーる", "ねぴどー"], "の": ["のるうぇー"], "は": ["はいでらばーど", "はっとやい", "はのい", "はんぶるく", "ばぎお", "ばぐだっど", "ばごー", "ばたんがす", "ばり", "ばるせろな", "ばんくーばー", "ばんこく", "ぱたや", "ぱなま", "ぱらぐあい", "ぱり"], "ひ": ["ひょうご", "ひろしま"], "ふ": ["ふぃじー", "ふぃんらんど", "ふえ", "ふくおか", "ふくしま", "ふらんくふると", "ふらんす", "ぶだぺすと", "ぶらじる", "ぶりゅっせる", "ぶるがりあ", "ぷらが", "ぷーけっと"], "へ": ["へるしんき", "べとなむ", "べねずえら", "べねちあ", "べるぎー", "ぺるー"], "ほ": ["ほっかいどう", "ほのるる", "ぽると", "ぽるとがる", "ぽーらんど"], "ま": ["まかっさる", "まどりーど", "まにら", "まれーしあ", "まんだれー"], "み": ["みえ", "みゃんまー", "みやぎ", "みやざき", "みらの"], "む": ["むんばい"], "め": ["めきしこ"], "も": ["もすくわ", "もろっこ", "もんごる", "もんとりおーる"], "や": ["やまがた", "やまぐち", "やまなし"], "よ": ["よぎゃかるた"], "ら": ["らおす"], "り": ["りやど"], "る": ["るーまにあ"], "れ": ["れいきゃびく"], "ろ": ["ろしあ", "ろーま"], "わ": ["わかやま", "わるしゃわ"]}, "物": {"あ": ["あくせる", "あだぷたー", "あるばむ", "あわだてき", "あんくれっと", "あんてな"], "い": ["いす", "いやりんぐ", "いろえんぴつ", "いんく"], "う": ["うぇぶかめら", "うちわ", "うでどけい", "うわばき"], "え": ["えあばっぐ", "えこばっぐ", "えすえすでぃー", "えすでぃーかーど", "えのぐ", "えはがき"], "お": ["おうぎ", "おたま", "おび"], "か": ["かいちゅうでんとう", "かいものかご", "かがみ", "かぎ", "かさ", "かさたて", "かったー", "かみ", "かみかざり", "かめら", "かれんだー", "かんきり", "かんざし", "かんそうき", "かんづめ", "かんでんち", "かんばっじ", "かーと", "かーどけーす", "かーぺっと", "がくぶち", "がむてーぷ", "がらす"], "き": ["きって", "きもの", "きゃっぷ", "きーけーす", "きーほるだー", "きーぼーど", "ぎあ"], "く": ["くし", "くつ", "くつした", "くりっぷ", "くるまいす"], "け": ["けいたい", "けしごむ", "けつあつけい", "けとる", "けーぶる", "げた"], "こ": ["こたつ", "こっぷ", "こぴーき", "こんせんと", "こんぱす", "こーと", "こーど", "ごみばこ", "ごみぶくろ"], "さ": ["さいばし", "さいふ", "さむえ", "さら", "さんかくじょうぎ", "さんきゃく", "さんぐらす", "さんだる", "ざる"], "し": ["しゃつ", "しゃもじ", "しゃーぷぺんしる", "しゅしゅ", "しゅれっだー", "しーつ", "しーでぃー", "しーと", "しーとべると", "しーる", "じゃけっと", "じゅうでんき", "じゅうでんち", "じょうぎ", "じんべえ"], "す": ["すいっち", "すいとう", "すいはんき", "すいはんじゃー", "すかーと", "すきゃなー", "すずり", "すたんぷ", "すてっかー", "すとらっぷ", "すとーぶ", "すとーる", "すにーかー", "すぱいく", "すぴーかー", "すぽんじ", "すまほ", "すみ", "すりっぱ", "すーつ"], "せ": ["せろてーぷ", "せんざい", "せんす", "せんたくき", "せんぬき", "せんぷうき", "せーたー", "ぜむくりっぷ"], "そ": ["そうじき", "そふぁー", "そーらーぱねる", "ぞうり"], "た": ["たぃや", "たいおんけい", "たいじゅうけい", "たび", "たぶれっと", "たわし", "たんす", "だうんこーと", "だぶるくりっぷ"], "ち": ["ちゃんちゃんこ", "ちゃーむ", "ちりとり"], "つ": ["つえ", "つくえ"], "て": ["てぃーしゃつ", "てがみ", "てちょう", "てぶくろ", "てれび", "てーぶる", "てーぷ", "てーるらんぷ", "でぃすぷれい", "でぃーぶいでぃー", "でんき", "でんきすたんど", "でんきゅう", "でんげんたっぷ", "でんしれんじ", "でんち", "でんわ", "でんわき"], "と": ["とけい", "とらんく", "とーすたー", "どあ", "どらいやー", "どれす"], "な": ["ないふ", "なべ"], "ぬ": ["ぬいばり"], "ね": ["ねくたい", "ねっくれす", "ねまき"], "の": ["のり", "のーと"], "は": ["はいざら", "はかり", "はがき", "はこ", "はさみ", "はし", "はしおき", "はっぴ", "はつでんき", "はぶらし", "はみがき", "はり", "はんこ", "はんし", "はんどる", "はーどでぃすく", "ばけつ", "ばってりー", "ばれった", "ばんぱー", "ぱじゃま", "ぱすけーす", "ぱれっと", "ぱんつ", "ぱーかー"], "ひ": ["びでおかめら", "びにーるぶくろ", "ぴあす", "ぴんばっじ"], "ふ": ["ふぃるむ", "ふうとう", "ふぉーく", "ふた", "ふで", "ふでばこ", "ふらいがえし", "ぶらし", "ぶるーれい", "ぶれすれっと", "ぶれーき", "ぶろーち", "ぶんどき", "ぶーつ", "ぷらぐ", "ぷりんたー", "ぷろじぇくたー"], "へ": ["へあごむ", "へっどらいと", "べすと", "べびーかー", "べると", "ぺっとぼとる", "ぺんけーす"], "ほ": ["ほうき", "ほうちょう", "ほっちきす", "ほんだな", "ぼうし", "ぼうる", "ぼとる", "ぼんねっと"], "ま": ["まいく", "まうす", "まうすぱっど", "まくら", "まぐかっぷ", "まぐねっと", "ますく", "まちばり", "まっち", "まつばづえ", "まど", "まないた", "まふらー", "まんねんひつ"], "み": ["みらー"], "め": ["めいしいれ", "めがね", "めがねふき", "めもりーかーど"], "も": ["もうふ", "もっぷ", "もにたー", "もーたー"], "ゆ": ["ゆかた", "ゆにふぉーむ", "ゆのみ", "ゆびわ", "ゆーえすびーめもり"], "ら": ["らいたー", "らいと", "らじお", "らんどせる", "らんにんぐしゅーず"], "り": ["りゅっく", "りょうめんてーぷ"], "れ": ["れいぞうこ", "れこーど", "れんず"], "ろ": ["ろうそく"], "わ": ["わいぱー", "わんぴーす"]}};
+const DICT = {};
+const CATMAP = {};
+for (const [cat, groups] of Object.entries(THEME_DICTS)) {
+  for (const [k, words] of Object.entries(groups)) {
+    if (!DICT[k]) DICT[k] = [];
+    for (const w of words) { DICT[k].push(w); CATMAP[w] = cat; }
+  }
+}
+// 辞書の安全策: ん終わり・使用済みを除外して候補を返す
+function candidates(startKana, used) {
+  const key = baseKana(startKana);
+  const list = DICT[key] || [];
+  return list.filter(w => !used.has(w) && lastKana(w) !== "ん");
+}
+
+// ===== ゲーム状態 =====
+let used = new Set();
+let chain = 0;
+let needKana = null; // 次に必要な頭文字（nullは自由）
+let gameOver = false;
+let timerId = null;
+let timeLeft = 20;
+const BEST_KEY = "shiritori_best_v1";
+let best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10);
+
+const $ = id => document.getElementById(id);
+$("bestCount").textContent = best;
+
+function setMsg(text, cls) {
+  const m = $("message");
+  m.textContent = text;
+  m.className = "msg" + (cls ? " " + cls : "");
+}
+function renderHistory(lastWord, lastWho) {
+  const h = $("history");
+  h.innerHTML = "";
+  const words = Array.from(used);
+  words.forEach((w, i) => {
+    if (i > 0) { const a = document.createElement("span"); a.className = "arrow"; a.textContent = "→"; h.appendChild(a); }
+    const s = document.createElement("span");
+    s.className = "word" + (i % 2 === 1 ? " cpu" : "") + (w === lastWord ? " last" : "");
+    s.textContent = w;
+    h.appendChild(s);
+  });
+}
+function updateNeed() {
+  if (needKana === null) {
+    $("nextLabel").textContent = "最初の単語を自由に入れてね";
+    $("nextKana").textContent = "？";
+  } else {
+    $("nextLabel").textContent = "次はこの文字から";
+    $("nextKana").textContent = needKana;
+  }
+  $("chainCount").textContent = chain;
+}
+function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
+function startTimer() {
+  stopTimer();
+  const bar = $("timerBar");
+  if ($("timerSetting").value === "off" || gameOver) { bar.style.display = "none"; return; }
+  bar.style.display = "block";
+  timeLeft = 20;
+  const fill = $("timerFill");
+  fill.style.width = "100%"; fill.classList.remove("low");
+  timerId = setInterval(() => {
+    timeLeft -= 0.2;
+    fill.style.width = Math.max(0, timeLeft / 20 * 100) + "%";
+    if (timeLeft <= 5) fill.classList.add("low");
+    if (timeLeft <= 0) { stopTimer(); endGame(false, "⏰ 時間切れ！ 20秒以内に出せなかったので負けだよ"); }
+  }, 200);
+}
+function endGame(playerWon, text) {
+  gameOver = true;
+  stopTimer();
+  if (chain > best) { best = chain; localStorage.setItem(BEST_KEY, String(best)); $("bestCount").textContent = best; }
+  $("playArea").classList.add("hidden");
+  $("overArea").classList.remove("hidden");
+  $("overText").textContent = (playerWon ? "🎉 あなたの勝ち！" : "💦 あなたの負け") + "（チェーン " + chain + "）";
+  setMsg(text, playerWon ? "good" : "err");
+}
+function cpuTurn() {
+  if (gameOver) return;
+  const cands = candidates(needKana, used);
+  const diff = $("difficulty").value;
+  const delay = diff === "easy" ? 900 + Math.random() * 900 : 500 + Math.random() * 500;
+  setMsg("CPUが考え中…", "");
+  setTimeout(() => {
+    if (gameOver) return;
+    if (cands.length === 0) { endGame(true, "CPUは「" + needKana + "」から始まる単語がもう出せないみたい！"); return; }
+    let pick;
+    if (diff === "hard") {
+      // 続きが少ない文字で終わる単語を優先
+      let bestScore = Infinity;
+      const scored = cands.map(w => {
+        const tail = lastKana(w);
+        const replies = candidates(tail, new Set([...used, w])).length;
+        return { w, replies };
+      });
+      scored.sort((a, b) => a.replies - b.replies);
+      bestScore = scored[0].replies;
+      const top = scored.filter(s => s.replies <= bestScore + 1);
+      pick = top[Math.floor(Math.random() * top.length)].w;
+    } else {
+      pick = cands[Math.floor(Math.random() * cands.length)];
+    }
+    used.add(pick); chain++;
+    needKana = lastKana(pick);
+    renderHistory(pick, "cpu");
+    updateNeed();
+    setMsg("CPU: 「" + pick + "」（" + (CATMAP[pick] || "") + "）次は「" + needKana + "」からだよ", "good");
+    startTimer();
+    $("wordInput").focus();
+  }, delay);
+}
+function submitWord() {
+  if (gameOver) return;
+  const raw = $("wordInput").value.trim();
+  if (!raw) return;
+  const word = toHiragana(raw.replace(/\s+/g, ""));
+  if (!/^[ぁ-んー]+$/.test(word)) { setMsg("ひらがな・カタカナだけで入力してね", "err"); return; }
+  if (word.length < 2) { setMsg("2文字以上の単語にしてね", "err"); return; }
+  if (used.has(word)) { setMsg("「" + word + "」はもう使われてるよ。別の単語にしてね", "err"); return; }
+  if (needKana !== null) {
+    if (baseKana(firstKana(word)) !== baseKana(needKana)) {
+      setMsg("「" + needKana + "」から始まる単語を出してね", "err"); return;
+    }
+  }
+  stopTimer();
+  used.add(word); chain++;
+  $("wordInput").value = "";
+  renderHistory(word, "player");
+  if (lastKana(word) === "ん" || word.endsWith("ん")) {
+    updateNeed();
+    endGame(false, "「" + word + "」は「ん」で終わっちゃった…！");
+    return;
+  }
+  needKana = lastKana(word);
+  updateNeed();
+  cpuTurn();
+}
+function resetGame() {
+  used = new Set(); chain = 0; needKana = null; gameOver = false;
+  $("playArea").classList.remove("hidden");
+  $("overArea").classList.add("hidden");
+  $("history").innerHTML = "";
+  $("wordInput").value = "";
+  setMsg("好きな単語から始めてね！", "");
+  updateNeed();
+  startTimer();
+  $("wordInput").focus();
+}
+$("submitBtn").addEventListener("click", submitWord);
+$("wordInput").addEventListener("keydown", e => { if (e.key === "Enter") submitWord(); });
+$("giveupBtn").addEventListener("click", () => { if (!gameOver) endGame(false, "あきらめたので負けだよ。また挑戦してね"); });
+$("restartBtn").addEventListener("click", resetGame);
+$("againBtn").addEventListener("click", resetGame);
+$("difficulty").addEventListener("change", resetGame);
+$("timerSetting").addEventListener("change", () => { if (!gameOver) startTimer(); });
+resetGame();
+</script>
+</body>
+</html>
