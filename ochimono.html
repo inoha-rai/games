@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>落ちものキャッチ</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px 10px 84px;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: linear-gradient(180deg, #fff7e6 0%, #ffe9f2 100%);
+    color: #4a3428; text-align: center;
+  }
+  h1 { font-size: 26px; margin: 4px 0 2px; }
+  .sub { font-size: 13px; color: #9a7b68; margin-bottom: 10px; }
+  .card {
+    max-width: 460px; margin: 0 auto 12px; background: #fffdf8;
+    border: 2px solid #f0dcc4; border-radius: 14px; padding: 10px 12px;
+    font-size: 13px; line-height: 1.7; text-align: left;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin: 8px 0; }
+  button {
+    font-family: inherit; font-size: 15px; font-weight: bold;
+    border: 2px solid #e0a458; background: #fff; color: #8a5a1e;
+    border-radius: 999px; padding: 8px 18px; cursor: pointer;
+  }
+  button.on { background: #e0a458; color: #fff; }
+  button.big { font-size: 18px; padding: 12px 34px; background: #ff8c42; border-color: #ff8c42; color: #fff; }
+  button:active { transform: scale(0.96); }
+  #hud {
+    max-width: 460px; margin: 0 auto 6px; display: flex; justify-content: space-between;
+    font-size: 16px; font-weight: bold; padding: 0 4px;
+  }
+  #hud .small { font-size: 12px; color: #9a7b68; font-weight: normal; }
+  #area {
+    position: relative; width: 100%; max-width: 460px; height: 480px; margin: 0 auto;
+    background: linear-gradient(180deg, #bfe8ff 0%, #e8f9ff 70%, #d9f2c2 100%);
+    border: 3px solid #8ec9e8; border-radius: 16px; overflow: hidden;
+    touch-action: none; user-select: none;
+  }
+  #area.shake { animation: shake 0.3s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  .item { position: absolute; font-size: 34px; line-height: 1; transform: translate(-50%, 0); pointer-events: none; }
+  #basket {
+    position: absolute; bottom: 6px; font-size: 52px; line-height: 1;
+    transform: translate(-50%, 0); pointer-events: none; z-index: 5;
+  }
+  #ground {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 14px;
+    background: repeating-linear-gradient(45deg, #9ed07a 0 12px, #8bc464 12px 24px);
+  }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(255, 253, 248, 0.92);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    gap: 10px; z-index: 10; padding: 16px;
+  }
+  .overlay h2 { margin: 0; font-size: 24px; }
+  .overlay p { margin: 0; font-size: 14px; line-height: 1.8; }
+  .hidden { display: none !important; }
+  #flash {
+    position: absolute; top: 64px; left: 0; right: 0; text-align: center;
+    font-size: 22px; font-weight: bold; color: #ff8c42; z-index: 6;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+  }
+  .confetti { position: absolute; width: 9px; height: 14px; top: -16px; z-index: 20; pointer-events: none; }
+  #bestLine { font-size: 13px; color: #9a7b68; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>🧺 落ちものキャッチ</h1>
+  <div class="sub">落ちてくるフルーツをキャッチ！ 爆弾はよけてね</div>
+
+  <div class="card">
+    <b>あそびかた</b><br>
+    ・バスケットは <b>指でスライド</b> して動かすよ（タップしてもワープしないよ）。PCは <b>←→キー</b> でもOK<br>
+    ・フルーツ 🍎🍊🍓🍇🍑 は <b>+10点</b>、⭐ は <b>+30点</b><br>
+    ・💣 爆弾を取ると <b>−20点＆ハート−1</b>。ハートが0になると終わり<br>
+    ・連続キャッチでコンボ！ 5コンボごとに <b>+10点ボーナス</b><br>
+    ・制限時間は <b>45秒</b>。時間がたつほど速くなるよ
+  </div>
+
+  <div class="row" id="diffRow">
+    <button data-diff="easy">😊 かんたん</button>
+    <button data-diff="normal" class="on">😐 ふつう</button>
+    <button data-diff="hard">😈 むずかしい</button>
+    <button id="soundBtn">🔊 音ON</button>
+  </div>
+
+  <div id="hud">
+    <span>スコア <span id="score">0</span><br><span class="small">ベスト <span id="best">0</span></span></span>
+    <span>⏱ <span id="time">45</span>秒</span>
+    <span><span id="hearts">❤️❤️❤️</span><br><span class="small">コンボ <span id="combo">0</span></span></span>
+  </div>
+
+  <div id="area">
+    <div id="ground"></div>
+    <div id="basket">🧺</div>
+    <div id="flash"></div>
+    <div class="overlay" id="startOv">
+      <h2>🧺 落ちものキャッチ</h2>
+      <p>難易度を選んでスタート！<br>フルーツをたくさん集めよう</p>
+      <button class="big" id="startBtn">▶ スタート</button>
+    </div>
+    <div class="overlay hidden" id="endOv">
+      <h2 id="endTitle">おつかれさま！</h2>
+      <p id="endText"></p>
+      <button class="big" id="retryBtn">🔁 もう一回</button>
+      <button id="quitBtn">タイトルに戻る</button>
+    </div>
+  </div>
+
+  <div id="bestLine"></div>
+
+<script>
+"use strict";
+/* ===== 落ちものキャッチ =====
+   状態は全部 G の中。ブラウザ予約語（history等）は変数名に使わない。 */
+
+// 難易度ごとの設定（fall=基本の落下速度px/秒, spawn=出現間隔ms, bomb/star=確率%）
+const DIFFS = {
+  easy:   { label: "かんたん",   fall: 135, spawn: 740, bomb: 6,  star: 8 },
+  normal: { label: "ふつう",     fall: 185, spawn: 610, bomb: 10, star: 7 },
+  hard:   { label: "むずかしい", fall: 245, spawn: 490, bomb: 14, star: 6 }
+};
+const FRUITS = ["🍎", "🍊", "🍓", "🍇", "🍑"];
+const GAME_TIME = 45;      // 制限時間（秒）
+const BASKET_SPEED = 460;  // キー操作時のバスケット速度 px/秒
+const POINTER_SPEED = 780; // スライド追従の最高速度 px/秒（タップでワープしないための上限）
+
+const G = {
+  diff: "normal",
+  playing: false,
+  score: 0,
+  combo: 0,
+  maxCombo: 0,
+  hearts: 3,
+  caught: 0,
+  timeLeft: GAME_TIME,
+  elapsed: 0,
+  basketX: 0,        // バスケット中心のx座標（px）
+  targetX: null,     // ポインタ操作の目標x（nullならキー操作）
+  keys: { left: false, right: false },
+  items: [],         // 落ちもの {el, x, y, vy, kind}
+  spawnTimer: 0,
+  rafId: null,
+  lastTs: 0,
+  sound: true
+};
+
+// --- DOM参照 ---
+const area = document.getElementById("area");
+const basketEl = document.getElementById("basket");
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+const timeEl = document.getElementById("time");
+const heartsEl = document.getElementById("hearts");
+const comboEl = document.getElementById("combo");
+const flashEl = document.getElementById("flash");
+const startOv = document.getElementById("startOv");
+const endOv = document.getElementById("endOv");
+const endTitle = document.getElementById("endTitle");
+const endText = document.getElementById("endText");
+const bestLine = document.getElementById("bestLine");
+const soundBtn = document.getElementById("soundBtn");
+
+// --- ベスト記録（難易度別） ---
+function loadBest() {
+  try { return JSON.parse(localStorage.getItem("ochimono_best_v1") || "{}"); }
+  catch (e) { return {}; }
+}
+function saveBest() {
+  const b = loadBest();
+  if ((b[G.diff] || 0) < G.score) {
+    b[G.diff] = G.score;
+    try { localStorage.setItem("ochimono_best_v1", JSON.stringify(b)); } catch (e) {}
+    return true;
+  }
+  return false;
+}
+function showBestLine() {
+  const b = loadBest();
+  bestEl.textContent = b[G.diff] || 0;
+  bestLine.textContent = "ベスト記録： かんたん " + (b.easy || 0) + "点 ／ ふつう " + (b.normal || 0) + "点 ／ むずかしい " + (b.hard || 0) + "点";
+}
+
+// --- 音（WebAudioの簡単なビープ音） ---
+let audioCtx = null;
+function beep(freq, dur, type, vol) {
+  if (!G.sound) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type || "sine";
+    o.frequency.value = freq;
+    g.gain.value = vol || 0.12;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* 音が出なくてもゲームは続ける */ }
+}
+function sndCatch() { beep(880, 0.09, "sine", 0.12); }
+function sndStar() { beep(1180, 0.1, "triangle", 0.14); setTimeout(() => beep(1560, 0.12, "triangle", 0.12), 70); }
+function sndBomb() { beep(140, 0.25, "sawtooth", 0.15); }
+function sndBonus() { beep(1040, 0.1, "triangle", 0.12); }
+
+// --- 音ON/OFF（設定を保存） ---
+try { G.sound = localStorage.getItem("ochimono_sound_v1") !== "off"; } catch (e) {}
+function drawSoundBtn() { soundBtn.textContent = G.sound ? "🔊 音ON" : "🔇 音OFF"; }
+soundBtn.addEventListener("click", () => {
+  G.sound = !G.sound;
+  try { localStorage.setItem("ochimono_sound_v1", G.sound ? "on" : "off"); } catch (e) {}
+  drawSoundBtn();
+});
+drawSoundBtn();
+
+// --- 難易度ボタン ---
+document.querySelectorAll("#diffRow button[data-diff]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (G.playing) return;
+    G.diff = btn.getAttribute("data-diff");
+    document.querySelectorAll("#diffRow button[data-diff]").forEach(b => b.classList.toggle("on", b === btn));
+    showBestLine();
+  });
+});
+
+// --- 表示の更新 ---
+function drawHud() {
+  scoreEl.textContent = G.score;
+  timeEl.textContent = Math.max(0, Math.ceil(G.timeLeft));
+  heartsEl.textContent = "❤️".repeat(G.hearts) + "🖤".repeat(3 - G.hearts);
+  comboEl.textContent = G.combo;
+}
+function drawBasket() {
+  basketEl.style.left = G.basketX + "px";
+}
+let flashTimer = null;
+function flash(text, color) {
+  flashEl.textContent = text;
+  flashEl.style.color = color || "#ff8c42";
+  flashEl.style.opacity = "1";
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { flashEl.style.opacity = "0"; }, 650);
+}
+
+// --- 落ちもの生成 ---
+function spawnItem() {
+  const w = area.clientWidth;
+  const r = Math.random() * 100;
+  const d = DIFFS[G.diff];
+  let kind, emoji;
+  if (r < d.bomb) { kind = "bomb"; emoji = "💣"; }
+  else if (r < d.bomb + d.star) { kind = "star"; emoji = "⭐"; }
+  else { kind = "fruit"; emoji = FRUITS[Math.floor(Math.random() * FRUITS.length)]; }
+  const el = document.createElement("div");
+  el.className = "item";
+  el.textContent = emoji;
+  const x = 24 + Math.random() * (w - 48);
+  el.style.left = x + "px";
+  el.style.top = "-40px";
+  area.appendChild(el);
+  // 時間がたつほど少しずつ速く（最大+40%）
+  const ramp = 1 + Math.min(0.4, G.elapsed * 0.0093);
+  const vy = d.fall * ramp * (0.85 + Math.random() * 0.3);
+  G.items.push({ el: el, x: x, y: -40, vy: vy, kind: kind });
+}
+
+// --- キャッチ・落下の判定 ---
+function catchItem(it) {
+  if (it.kind === "fruit") {
+    G.score += 10; G.combo++; G.caught++;
+    sndCatch();
+    if (G.combo % 5 === 0) { G.score += 10; flash(G.combo + "コンボ！ +10ボーナス", "#ff8c42"); sndBonus(); }
+  } else if (it.kind === "star") {
+    G.score += 30; G.combo++; G.caught++;
+    flash("⭐ +30点！", "#e6a817");
+    sndStar();
+    if (G.combo % 5 === 0) { G.score += 10; flash(G.combo + "コンボ！ +10ボーナス", "#ff8c42"); sndBonus(); }
+  } else { // bomb
+    G.score = Math.max(0, G.score - 20);
+    G.combo = 0;
+    G.hearts--;
+    flash("💣 いたっ！ −20点", "#d33");
+    sndBomb();
+    area.classList.remove("shake");
+    void area.offsetWidth; // アニメーション再起動のための小技
+    area.classList.add("shake");
+  }
+  G.maxCombo = Math.max(G.maxCombo, G.combo);
+  drawHud();
+}
+function missItem(it) {
+  // フルーツと⭐を取り逃したらコンボだけリセット（ハートは減らない）
+  if (it.kind !== "bomb" && G.combo > 0) {
+    G.combo = 0;
+    drawHud();
+  }
+}
+
+// --- メインループ ---
+function loop(ts) {
+  if (!G.playing) return;
+  const dt = Math.min(0.05, (ts - G.lastTs) / 1000 || 0);
+  G.lastTs = ts;
+  G.elapsed += dt;
+  G.timeLeft -= dt;
+  if (G.timeLeft <= 0) { endGame("⏱ 時間切れ！"); return; }
+  if (G.hearts <= 0) { endGame("💔 ハートがなくなっちゃった"); return; }
+
+  const w = area.clientWidth;
+  const h = area.clientHeight;
+
+  // バスケット移動（ポインタ優先、なければキー）
+  // スライド専用：タップしても瞬間移動せず、最高速度つきで滑って追いつく
+  if (G.targetX !== null) {
+    const dx = G.targetX - G.basketX;
+    const step = POINTER_SPEED * dt;
+    G.basketX += Math.abs(dx) < step ? dx : Math.sign(dx) * step;
+  } else {
+    if (G.keys.left) G.basketX -= BASKET_SPEED * dt;
+    if (G.keys.right) G.basketX += BASKET_SPEED * dt;
+  }
+  G.basketX = Math.max(30, Math.min(w - 30, G.basketX));
+  drawBasket();
+
+  // 出現タイマー
+  G.spawnTimer -= dt * 1000;
+  if (G.spawnTimer <= 0) {
+    spawnItem();
+    G.spawnTimer = DIFFS[G.diff].spawn * (0.75 + Math.random() * 0.5);
+  }
+
+  // 落下と判定（バスケットの口は底から約58〜92pxの帯）
+  const catchTop = h - 92, catchBottom = h - 40;
+  for (let i = G.items.length - 1; i >= 0; i--) {
+    const it = G.items[i];
+    it.y += it.vy * dt;
+    it.el.style.top = it.y + "px";
+    const centerY = it.y + 17;
+    if (centerY >= catchTop && centerY <= catchBottom && Math.abs(it.x - G.basketX) < 48) {
+      catchItem(it);
+      it.el.remove();
+      G.items.splice(i, 1);
+      if (G.hearts <= 0) { endGame("💔 ハートがなくなっちゃった"); return; }
+    } else if (it.y > h + 10) {
+      missItem(it);
+      it.el.remove();
+      G.items.splice(i, 1);
+    }
+  }
+  drawHud();
+  G.rafId = requestAnimationFrame(loop);
+}
+
+// --- 開始・終了 ---
+function startGame() {
+  // 前の落ちものを全部消す
+  G.items.forEach(it => it.el.remove());
+  G.items = [];
+  G.score = 0; G.combo = 0; G.maxCombo = 0; G.caught = 0;
+  G.hearts = 3; G.timeLeft = GAME_TIME; G.elapsed = 0;
+  G.spawnTimer = 300; G.targetX = null;
+  G.basketX = area.clientWidth / 2;
+  drawBasket();
+  drawHud();
+  showBestLine();
+  startOv.classList.add("hidden");
+  endOv.classList.add("hidden");
+  G.playing = true;
+  G.lastTs = performance.now();
+  G.rafId = requestAnimationFrame(loop);
+}
+function endGame(reason) {
+  G.playing = false;
+  if (G.rafId) cancelAnimationFrame(G.rafId);
+  const isBest = saveBest();
+  showBestLine();
+  endTitle.textContent = reason;
+  endText.innerHTML =
+    "スコア <b>" + G.score + "点</b>" + (isBest ? " 🎉 ベスト更新！" : "") + "<br>" +
+    "キャッチ " + G.caught + "個 ／ 最大 " + G.maxCombo + "コンボ<br>" +
+    "難易度： " + DIFFS[G.diff].label;
+  endOv.classList.remove("hidden");
+  if (isBest) confetti();
+  drawHud();
+}
+
+// --- 紙吹雪（ベスト更新時） ---
+function confetti() {
+  const colors = ["#ff8c42", "#ffd23f", "#6bcbff", "#ff6b9d", "#95d66b"];
+  for (let i = 0; i < 36; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "%";
+    c.style.background = colors[i % colors.length];
+    area.appendChild(c);
+    const fall = c.animate(
+      [{ transform: "translateY(0) rotate(0deg)", opacity: 1 },
+       { transform: "translateY(500px) rotate(" + (Math.random() * 540 - 270) + "deg)", opacity: 0.7 }],
+      { duration: 1400 + Math.random() * 900, easing: "ease-in" }
+    );
+    fall.onfinish = () => c.remove();
+  }
+}
+
+// --- 操作 ---
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("retryBtn").addEventListener("click", startGame);
+document.getElementById("quitBtn").addEventListener("click", () => {
+  endOv.classList.add("hidden");
+  startOv.classList.remove("hidden");
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") { G.keys.left = true; G.targetX = null; e.preventDefault(); }
+  if (e.key === "ArrowRight") { G.keys.right = true; G.targetX = null; e.preventDefault(); }
+});
+document.addEventListener("keyup", e => {
+  if (e.key === "ArrowLeft") G.keys.left = false;
+  if (e.key === "ArrowRight") G.keys.right = false;
+});
+function pointerMove(e) {
+  const rect = area.getBoundingClientRect();
+  G.targetX = e.clientX - rect.left;
+}
+area.addEventListener("pointermove", pointerMove);
+area.addEventListener("pointerdown", pointerMove);
+
+// 初期表示
+G.basketX = 230;
+drawBasket();
+drawHud();
+showBestLine();
+</script>
+</body>
+</html>
