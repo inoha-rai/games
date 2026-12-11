@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>カエルの歌 輪唱リズム</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: linear-gradient(180deg, #b8e6c9 0%, #e8f7ee 60%, #fffbe8 100%);
+    color: #23402e; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { font-size: 26px; margin: 4px 0 2px; text-align: center; }
+  .sub { text-align: center; color: #4a7a5c; font-size: 13px; margin-bottom: 10px; }
+  .card {
+    background: #ffffff; border-radius: 16px; padding: 16px;
+    box-shadow: 0 4px 14px rgba(35,64,46,.12);
+    width: 100%; max-width: 520px; margin-bottom: 12px;
+  }
+  .hidden { display: none !important; }
+
+  /* 難易度ボタン */
+  .diff-row { display: flex; gap: 8px; justify-content: center; margin: 10px 0; flex-wrap: wrap; }
+  .diff-btn {
+    border: 2px solid #9ccc9c; background: #f2fbf4; color: #23402e;
+    border-radius: 999px; padding: 8px 14px; font-size: 15px; cursor: pointer; font-weight: bold;
+  }
+  .diff-btn.sel { background: #43a047; color: #fff; border-color: #43a047; }
+  .big-btn {
+    display: block; width: 100%; border: none; border-radius: 12px;
+    background: #43a047; color: #fff; font-size: 19px; font-weight: bold;
+    padding: 13px; cursor: pointer; margin-top: 8px;
+  }
+  .big-btn:active { transform: scale(.98); }
+  .sub-btn {
+    display: block; width: 100%; border: 2px solid #9ccc9c; border-radius: 12px;
+    background: #fff; color: #2e7d32; font-size: 15px; font-weight: bold;
+    padding: 10px; cursor: pointer; margin-top: 8px;
+  }
+  .best-line { text-align: center; font-size: 13px; color: #4a7a5c; margin-top: 8px; }
+  .rules { font-size: 13.5px; line-height: 1.7; color: #33523f; }
+
+  /* プレイ画面 */
+  #hud { display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; margin-bottom: 6px; }
+  #judgePop {
+    text-align: center; height: 26px; font-size: 20px; font-weight: bold; color: #ef6c00;
+  }
+  #countdown {
+    text-align: center; font-size: 34px; font-weight: bold; color: #2e7d32; height: 42px;
+  }
+  #lanes {
+    display: flex; gap: 6px; height: 330px; position: relative;
+    background: linear-gradient(180deg, #dff5e3, #c9ecd2);
+    border-radius: 12px; overflow: hidden; padding: 0 4px;
+  }
+  .lane {
+    flex: 1; position: relative; border-left: 2px dashed rgba(46,125,50,.25);
+  }
+  .lane:first-child { border-left: none; }
+  .frog {
+    position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    font-size: 30px; transition: transform .08s; z-index: 3;
+  }
+  .frog.sing { transform: translateX(-50%) scale(1.35); }
+  .target {
+    position: absolute; left: 50%; transform: translate(-50%, -50%);
+    width: 52px; height: 52px; border-radius: 50%;
+    border: 3px solid rgba(46,125,50,.55); background: rgba(255,255,255,.45); z-index: 1;
+  }
+  .note {
+    position: absolute; left: 50%; width: 46px; height: 46px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: bold; font-size: 12px; z-index: 2;
+    box-shadow: 0 2px 6px rgba(0,0,0,.25); pointer-events: none;
+  }
+  .note.hit { opacity: 0; transition: opacity .12s; }
+  .note.missed { opacity: .25; filter: grayscale(1); }
+  #tapRow { display: flex; gap: 6px; margin-top: 8px; padding: 0 4px; }
+  .tap-btn {
+    flex: 1; border: none; border-radius: 12px; padding: 16px 0;
+    font-size: 16px; font-weight: bold; color: #fff; cursor: pointer;
+    touch-action: manipulation; user-select: none;
+  }
+  .tap-btn:active { filter: brightness(1.25); }
+  .key-hint { display: block; font-size: 11px; font-weight: normal; opacity: .85; }
+
+  /* 結果 */
+  #resultCard { text-align: center; }
+  #rankText { font-size: 46px; margin: 2px 0; }
+  .result-table { margin: 8px auto; font-size: 15px; line-height: 1.9; }
+  .confetti {
+    position: fixed; top: -12px; width: 10px; height: 14px; z-index: 99;
+    pointer-events: none; animation: fall linear forwards;
+  }
+  @keyframes fall {
+    to { transform: translateY(105vh) rotate(720deg); opacity: .7; }
+  }
+</style>
+</head>
+<body>
+<h1>🐸 カエルの歌 輪唱リズム</h1>
+<div class="sub">あとから歌うカエルが増えるよ。リズムに合わせてタップ！</div>
+
+<!-- スタート画面 -->
+<div class="card" id="startCard">
+  <div class="rules">
+    🎵 「カエルの歌」は輪唱（あとから同じ歌を追いかけて歌う）の歌だよ。<br>
+    カエルたちが時間差で歌い出すから、<b>歌っているカエルの音符が丸に重なった瞬間</b>に、下のボタンをタップしてね。<br>
+    難易度が上がると、あとから歌うカエルの人数とボタンが増えて忙しくなるよ！
+  </div>
+  <div class="diff-row">
+    <button class="diff-btn sel" id="diffEasy">かんたん（2匹）</button>
+    <button class="diff-btn" id="diffNormal">ふつう（3匹）</button>
+    <button class="diff-btn" id="diffHard">むずかしい（4匹）</button>
+  </div>
+  <button class="big-btn" id="startBtn">▶ スタート</button>
+  <div class="best-line" id="bestLine"></div>
+</div>
+
+<!-- プレイ画面 -->
+<div class="card hidden" id="playCard">
+  <div id="hud">
+    <span>スコア <span id="scoreText">0</span></span>
+    <span>コンボ <span id="comboText">0</span></span>
+  </div>
+  <div id="countdown"></div>
+  <div id="judgePop"></div>
+  <div id="lanes"></div>
+  <div id="tapRow"></div>
+  <button class="sub-btn" id="quitBtn">やめる</button>
+</div>
+
+<!-- 結果画面 -->
+<div class="card hidden" id="resultCard">
+  <div id="rankText">🎉</div>
+  <div class="result-table" id="resultText"></div>
+  <button class="big-btn" id="retryBtn">もう一度</button>
+  <button class="sub-btn" id="backBtn">難易度を変える</button>
+</div>
+
+<script>
+"use strict";
+/* ===== カエルの歌 輪唱リズム =====
+   輪唱：同じメロディを時間差で歌う。声（カエル）の数＝レーン数。
+   状態はすべて G オブジェクトの中に持つ（グローバル変数の衝突回避）。 */
+
+// --- 曲データ（1拍=BEAT_SEC秒） ---
+// [音名, 開始拍, 長さ(拍), 歌詞]
+const MELODY = [
+  ["C4", 0, 1, "か"], ["D4", 1, 1, "え"], ["E4", 2, 1, "る"], ["F4", 3, 1, "の"],
+  ["E4", 4, 1, "う"], ["D4", 5, 1, "た"], ["C4", 6, 1.5, "が"],
+  ["E4", 8, 1, "き"], ["F4", 9, 1, "こ"], ["G4", 10, 1, "え"], ["A4", 11, 1, "て"],
+  ["G4", 12, 1, "く"], ["F4", 13, 1, "る"], ["E4", 14, 1.5, "よ"],
+  ["C4", 16, 0.5, "グワッ"], ["C4", 16.5, 0.5, "グワッ"], ["C4", 17, 0.5, "グワッ"], ["C4", 17.5, 0.5, "グワッ"],
+  ["E4", 18, 0.5, "ケロ"], ["E4", 18.5, 0.5, "ケロ"], ["E4", 19, 0.5, "ケロ"], ["E4", 19.5, 0.5, "ケロ"],
+  ["C4", 20, 1, "グワ"], ["C4", 21, 1, "グワ"], ["C4", 22, 2, "グワ"]
+];
+const FREQ = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00 };
+const BEAT_SEC = 0.55;          // テンポ
+const SONG_BEATS = 24;          // 曲の長さ（拍）
+const VOICE_GAP_BEATS = 8;      // 輪唱の追いかけ間隔（拍）
+const COUNT_IN_BEATS = 4;       // 開始前のカウント
+const LEAD_SEC = 1.7;           // 音符が見えてから丸に着くまでの秒数
+const PERFECT_SEC = 0.065;      // パーフェクト判定（秒）
+const GOOD_SEC = 0.14;          // グッド判定（秒）
+const LANE_COLORS = ["#43a047", "#1e88e5", "#fb8c00", "#d81b60"];
+const LANE_WAVES = ["triangle", "square", "sine", "triangle"];
+const LANE_KEYS = ["d", "f", "j", "k"];
+const DIFFS = {
+  easy:   { voices: 2, label: "かんたん" },
+  normal: { voices: 3, label: "ふつう" },
+  hard:   { voices: 4, label: "むずかしい" }
+};
+const BEST_KEY = "kaeru_rhythm_best_v1";
+
+// --- ゲーム状態 ---
+const G = {
+  diff: "easy",
+  playing: false,
+  notes: [],        // {lane, hitSec, el, judged}
+  score: 0, combo: 0, maxCombo: 0,
+  nPerfect: 0, nGood: 0, nMiss: 0,
+  startCtxTime: 0, startPerf: 0,
+  rafId: 0,
+  endSec: 0,
+  best: { easy: 0, normal: 0, hard: 0 }
+};
+
+// --- 音まわり（AudioContext が無い環境では無音＋時計だけ進める） ---
+let audioCtx = null;
+function ensureAudio() {
+  if (audioCtx) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  } catch (e) { audioCtx = null; }
+}
+function nowSec() {
+  if (audioCtx) return audioCtx.currentTime - G.startCtxTime;
+  return (performance.now() - G.startPerf) / 1000;
+}
+function playTone(freq, atCtxTime, durSec, wave, vol) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = wave; osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, atCtxTime);
+  gain.gain.exponentialRampToValueAtTime(vol, atCtxTime + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, atCtxTime + Math.max(0.08, durSec));
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(atCtxTime); osc.stop(atCtxTime + Math.max(0.1, durSec) + 0.05);
+}
+function playTapSound() {
+  if (!audioCtx) return;
+  playTone(880, audioCtx.currentTime, 0.07, "sine", 0.12);
+}
+
+// --- ベスト記録 ---
+function loadBest() {
+  try {
+    const raw = localStorage.getItem(BEST_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      for (const k of ["easy", "normal", "hard"]) {
+        if (typeof parsed[k] === "number") G.best[k] = parsed[k];
+      }
+    }
+  } catch (e) { /* 保存できない環境では何もしない */ }
+}
+function saveBest() {
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(G.best)); } catch (e) { /* 同上 */ }
+}
+function showBest() {
+  document.getElementById("bestLine").textContent =
+    "ベスト： かんたん " + G.best.easy + "点 ／ ふつう " + G.best.normal + "点 ／ むずかしい " + G.best.hard + "点";
+}
+
+// --- 画面切り替え ---
+function showCard(id) {
+  for (const cid of ["startCard", "playCard", "resultCard"]) {
+    document.getElementById(cid).classList.toggle("hidden", cid !== id);
+  }
+}
+
+// --- 難易度選択 ---
+function setDiff(diff) {
+  G.diff = diff;
+  document.getElementById("diffEasy").classList.toggle("sel", diff === "easy");
+  document.getElementById("diffNormal").classList.toggle("sel", diff === "normal");
+  document.getElementById("diffHard").classList.toggle("sel", diff === "hard");
+}
+document.getElementById("diffEasy").addEventListener("click", function () { setDiff("easy"); });
+document.getElementById("diffNormal").addEventListener("click", function () { setDiff("normal"); });
+document.getElementById("diffHard").addEventListener("click", function () { setDiff("hard"); });
+
+// --- ゲーム開始 ---
+function startGame() {
+  ensureAudio();
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  const voices = DIFFS[G.diff].voices;
+  G.score = 0; G.combo = 0; G.maxCombo = 0;
+  G.nPerfect = 0; G.nGood = 0; G.nMiss = 0;
+  G.notes = [];
+  document.getElementById("scoreText").textContent = "0";
+  document.getElementById("comboText").textContent = "0";
+  document.getElementById("judgePop").textContent = "";
+  document.getElementById("countdown").textContent = "";
+
+  // レーンとボタンを作る
+  const lanesEl = document.getElementById("lanes");
+  const tapRowEl = document.getElementById("tapRow");
+  lanesEl.innerHTML = ""; tapRowEl.innerHTML = "";
+  const laneEls = [];
+  for (let v = 0; v < voices; v++) {
+    const lane = document.createElement("div");
+    lane.className = "lane";
+    const frog = document.createElement("div");
+    frog.className = "frog"; frog.textContent = "🐸";
+    const target = document.createElement("div");
+    target.className = "target";
+    target.style.top = "86%";
+    lane.appendChild(frog); lane.appendChild(target);
+    lanesEl.appendChild(lane);
+    laneEls.push({ lane: lane, frog: frog });
+
+    const btn = document.createElement("button");
+    btn.className = "tap-btn";
+    btn.style.background = LANE_COLORS[v];
+    btn.innerHTML = "タップ<span class=\"key-hint\">キー: " + LANE_KEYS[v].toUpperCase() + "</span>";
+    btn.addEventListener("pointerdown", (function (laneIdx) {
+      return function (e) { e.preventDefault(); tapLane(laneIdx); };
+    })(v));
+    tapRowEl.appendChild(btn);
+  }
+
+  // 音符データと音の予約（声ごとに開始拍をずらす＝輪唱）
+  G.startCtxTime = audioCtx ? audioCtx.currentTime + 0.15 : 0;
+  G.startPerf = performance.now() + 150;
+  for (let v = 0; v < voices; v++) {
+    const offsetBeats = COUNT_IN_BEATS + v * VOICE_GAP_BEATS;
+    for (const m of MELODY) {
+      const hitBeat = offsetBeats + m[1];
+      const hitSec = hitBeat * BEAT_SEC;
+      const noteEl = document.createElement("div");
+      noteEl.className = "note";
+      noteEl.style.background = LANE_COLORS[v];
+      noteEl.textContent = m[3];
+      noteEl.style.display = "none";
+      laneEls[v].lane.appendChild(noteEl);
+      G.notes.push({ lane: v, hitSec: hitSec, el: noteEl, judged: false, frogEl: laneEls[v].frog });
+      if (audioCtx) {
+        playTone(FREQ[m[0]], G.startCtxTime + hitSec, m[2] * BEAT_SEC * 0.9, LANE_WAVES[v], 0.16);
+      }
+    }
+  }
+  G.endSec = (COUNT_IN_BEATS + (voices - 1) * VOICE_GAP_BEATS + SONG_BEATS) * BEAT_SEC + 1.2;
+  G.playing = true;
+  showCard("playCard");
+  cancelAnimationFrame(G.rafId);
+  G.rafId = requestAnimationFrame(tick);
+}
+
+// --- 毎フレームの更新 ---
+function tick() {
+  if (!G.playing) return;
+  const t = nowSec();
+  const lanesEl = document.getElementById("lanes");
+  const laneH = lanesEl.clientHeight || 330;
+  const targetY = laneH * 0.86;
+
+  // カウントダウン表示（曲が始まる前）
+  const cd = document.getElementById("countdown");
+  if (t < COUNT_IN_BEATS * BEAT_SEC) {
+    cd.textContent = "よーい… " + Math.max(1, Math.ceil((COUNT_IN_BEATS * BEAT_SEC - t) / BEAT_SEC));
+  } else if (cd.textContent !== "") {
+    cd.textContent = "スタート！";
+    setTimeout(function () { cd.textContent = ""; }, 500);
+  }
+
+  for (const n of G.notes) {
+    const until = n.hitSec - t;
+    // カエルが歌う瞬間にカエルを大きくする
+    if (!n.judged && until <= 0.05 && until > -0.15) n.frogEl.classList.add("sing");
+    else if (until <= -0.15) n.frogEl.classList.remove("sing");
+
+    if (n.judged) continue;
+    if (until > LEAD_SEC) { n.el.style.display = "none"; continue; }
+    if (until < -GOOD_SEC) {
+      // 通り過ぎた＝ミス
+      n.judged = true; G.nMiss++; G.combo = 0;
+      document.getElementById("comboText").textContent = "0";
+      n.el.classList.add("missed");
+      showJudge("ミス…", "#78909c");
+      setTimeout((function (el) { return function () { el.style.display = "none"; }; })(n.el), 200);
+      continue;
+    }
+    // 落下位置：LEAD_SEC 前に上端、hitSec に丸の位置
+    const prog = 1 - until / LEAD_SEC;
+    const y = 30 + prog * (targetY - 30);
+    n.el.style.display = "flex";
+    n.el.style.top = y + "px";
+  }
+
+  if (t >= G.endSec) { finishGame(); return; }
+  G.rafId = requestAnimationFrame(tick);
+}
+
+// --- タップ判定 ---
+function tapLane(laneIdx) {
+  if (!G.playing) return;
+  const t = nowSec();
+  let bestNote = null; let bestDiff = Infinity;
+  for (const n of G.notes) {
+    if (n.lane !== laneIdx || n.judged) continue;
+    const d = Math.abs(n.hitSec - t);
+    if (d < bestDiff) { bestDiff = d; bestNote = n; }
+  }
+  if (!bestNote || bestDiff > GOOD_SEC) return; // 空振りはノーペナルティ
+  bestNote.judged = true;
+  bestNote.el.classList.add("hit");
+  setTimeout((function (el) { return function () { el.style.display = "none"; }; })(bestNote.el), 130);
+  G.combo++;
+  if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+  if (bestDiff <= PERFECT_SEC) {
+    G.score += 100; G.nPerfect++;
+    showJudge("パーフェクト！", "#ef6c00");
+  } else {
+    G.score += 50; G.nGood++;
+    showJudge("グッド", "#43a047");
+  }
+  document.getElementById("scoreText").textContent = String(G.score);
+  document.getElementById("comboText").textContent = String(G.combo);
+  playTapSound();
+}
+function showJudge(text, color) {
+  const el = document.getElementById("judgePop");
+  el.textContent = text; el.style.color = color;
+}
+
+// --- 終了 ---
+function finishGame() {
+  G.playing = false;
+  cancelAnimationFrame(G.rafId);
+  const total = G.nPerfect + G.nGood + G.nMiss;
+  const acc = total > 0 ? (G.nPerfect + G.nGood * 0.5) / total : 0;
+  let rank = "C";
+  if (acc >= 0.9) rank = "S"; else if (acc >= 0.75) rank = "A"; else if (acc >= 0.5) rank = "B";
+  const isNewBest = G.score > G.best[G.diff];
+  if (isNewBest) { G.best[G.diff] = G.score; saveBest(); }
+  document.getElementById("rankText").textContent = "ランク " + rank + " 🐸";
+  document.getElementById("resultText").innerHTML =
+    DIFFS[G.diff].label + "（" + DIFFS[G.diff].voices + "匹）<br>" +
+    "スコア： <b>" + G.score + "点</b>" + (isNewBest ? "（ベスト更新！）" : "") + "<br>" +
+    "最大コンボ： " + G.maxCombo + "<br>" +
+    "パーフェクト " + G.nPerfect + " ／ グッド " + G.nGood + " ／ ミス " + G.nMiss;
+  showCard("resultCard");
+  showBest();
+  if (acc >= 0.5) confetti();
+}
+function confetti() {
+  const colors = ["#43a047", "#1e88e5", "#fb8c00", "#d81b60", "#fdd835"];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = (1.4 + Math.random() * 1.4) + "s";
+    document.body.appendChild(c);
+    setTimeout((function (el) { return function () { el.remove(); }; })(c), 3200);
+  }
+}
+
+// --- ボタン類 ---
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("retryBtn").addEventListener("click", startGame);
+document.getElementById("backBtn").addEventListener("click", function () { showCard("startCard"); });
+document.getElementById("quitBtn").addEventListener("click", function () {
+  G.playing = false; cancelAnimationFrame(G.rafId); showCard("startCard");
+});
+document.addEventListener("keydown", function (e) {
+  const idx = LANE_KEYS.indexOf(e.key.toLowerCase());
+  if (idx >= 0) tapLane(idx);
+});
+
+// --- 初期表示 ---
+loadBest();
+showBest();
+</script>
+</body>
+</html>
