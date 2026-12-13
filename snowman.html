@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>雪だるま作り</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: #1d2b45;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  padding: 10px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+h1 { font-size: 24px; margin: 4px 0 8px; letter-spacing: 2px; color: #dff3ff; text-shadow: 0 2px 0 #3a6ea8; }
+#hud {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  justify-content: space-between;
+  align-items: center;
+  background: #2a3d5f;
+  border: 2px solid #4a6ea8;
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+#hud b { color: #ffd94d; font-size: 16px; }
+#timerLabel.danger { color: #ff7b7b; animation: pulse .5s infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.15); } }
+#stage {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  height: 470px;
+  border: 3px solid #4a6ea8;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(#8ec9ee 0%, #cdeffd 55%, #ffffff 55.2%, #ffffff 100%);
+  touch-action: none;
+}
+#snowfall { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.flake {
+  position: absolute;
+  top: -12px;
+  color: #fff;
+  text-shadow: 0 0 3px #bfe3ff;
+  animation-name: fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes fall { to { transform: translateY(520px) rotate(180deg); } }
+.hidden { display: none !important; }
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-y: auto;
+  background: rgba(20, 38, 66, 0.78);
+  text-align: center;
+  padding: 20px 16px;
+  z-index: 5;
+}
+/* center the card contents when they fit, but never clip the top:
+   auto margins absorb spare space and allow scrolling when content is tall */
+.screen > :first-child { margin-top: auto; }
+.screen > :last-child { margin-bottom: auto; }
+.screen h2 { font-size: 24px; margin-bottom: 8px; color: #dff3ff; }
+.screen p { font-size: 13.5px; line-height: 1.65; margin-bottom: 7px; max-width: 100%; }
+.bigBtn {
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: bold;
+  color: #173a5e;
+  background: linear-gradient(#ffe98a, #ffc93c);
+  border: 3px solid #b8860b;
+  border-radius: 14px;
+  padding: 12px 34px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #b8860b;
+  margin-top: 10px;
+}
+.bigBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8860b; }
+/* roll phases */
+#rollScreen { position: absolute; inset: 0; z-index: 2; }
+#groundLine {
+  position: absolute; left: 0; right: 0; bottom: 62px; height: 3px;
+  background: #cfe9fb;
+}
+#ball {
+  position: absolute;
+  bottom: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #eef7ff 55%, #cfe4f7 100%);
+  border: 2px solid #b9d6ee;
+  box-shadow: 0 6px 8px rgba(90, 140, 190, .35);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+#ballInner {
+  position: absolute; inset: 0; border-radius: 50%;
+  background-image:
+    radial-gradient(circle at 30% 40%, rgba(160,195,230,.55) 0 4px, transparent 5px),
+    radial-gradient(circle at 68% 62%, rgba(160,195,230,.5) 0 5px, transparent 6px),
+    radial-gradient(circle at 52% 24%, rgba(160,195,230,.45) 0 3px, transparent 4px),
+    radial-gradient(circle at 76% 30%, rgba(160,195,230,.4) 0 3px, transparent 4px);
+}
+#ball.shake { animation: shake .3s; }
+@keyframes shake { 0%,100% { margin-left: 0; } 25% { margin-left: -5px; } 75% { margin-left: 5px; } }
+#bodyPreview {
+  position: absolute;
+  bottom: 58px;
+  left: 12%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #eef7ff 55%, #cfe4f7 100%);
+  border: 2px solid #b9d6ee;
+  box-shadow: 0 6px 8px rgba(90, 140, 190, .35);
+  transform: translateX(-50%);
+  z-index: 1;
+}
+#bodyPreview.warn { border-color: #e64545; animation: warnPulse .45s infinite alternate; }
+@keyframes warnPulse { from { box-shadow: 0 0 0 0 rgba(230,69,69,0); } to { box-shadow: 0 0 0 7px rgba(230,69,69,.5); } }
+#bodyPreviewLabel {
+  position: absolute; bottom: 34px; left: 12%; transform: translateX(-50%);
+  color: #3a6ea8; font-size: 12px; font-weight: bold; z-index: 1;
+}
+.obstacle, .sparkle {
+  position: absolute;
+  bottom: 56px;
+  transform: translateX(-50%);
+  font-size: 30px;
+  z-index: 1;
+  line-height: 1;
+}
+.sparkle { font-size: 24px; animation: twinkle .6s infinite alternate; }
+@keyframes twinkle { from { transform: translateX(-50%) scale(.8); opacity: .7; } to { transform: translateX(-50%) scale(1.2); opacity: 1; } }
+.floater {
+  position: absolute;
+  font-weight: bold;
+  font-size: 18px;
+  color: #ff8c1a;
+  text-shadow: 0 1px 0 #fff, 0 0 6px #fff;
+  transform: translateX(-50%);
+  animation: floatUp .9s ease-out forwards;
+  z-index: 4;
+  pointer-events: none;
+}
+@keyframes floatUp { from { opacity: 1; margin-bottom: 0; } to { opacity: 0; margin-bottom: 46px; } }
+#rollHint {
+  position: absolute; left: 0; right: 0; bottom: 8px; z-index: 4;
+  text-align: center; color: #3a6ea8; font-size: 13px; font-weight: bold;
+}
+/* snowman svg */
+#snowmanSvg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
+#banner {
+  position: absolute; left: 0; right: 0; top: 38%;
+  text-align: center; z-index: 6; pointer-events: none;
+  font-size: 30px; font-weight: bold; color: #ff8c1a;
+  text-shadow: 0 2px 0 #fff, 0 0 12px #fff;
+}
+/* confetti */
+#confettiBox { position: absolute; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
+.confetti {
+  position: absolute; top: -14px; width: 9px; height: 14px; border-radius: 2px;
+  animation-name: confFall; animation-timing-function: ease-in; animation-fill-mode: forwards;
+}
+@keyframes confFall { to { transform: translateY(560px) rotate(560deg); opacity: .85; } }
+/* controls */
+#controls { width: 100%; max-width: 400px; margin-top: 10px; }
+.ctrlRow { display: flex; gap: 10px; justify-content: center; align-items: center; }
+.moveBtn {
+  font-family: inherit; font-size: 26px; font-weight: bold;
+  width: 92px; height: 64px; border-radius: 14px;
+  background: linear-gradient(#bfe6ff, #7cc4ff); color: #173a5e;
+  border: 3px solid #3a6ea8; box-shadow: 0 4px 0 #3a6ea8; cursor: pointer;
+  touch-action: none;
+}
+.moveBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #3a6ea8; }
+.subBtn {
+  font-family: inherit; font-size: 16px; font-weight: bold;
+  color: #173a5e; background: linear-gradient(#ffe98a, #ffc93c);
+  border: 3px solid #b8860b; border-radius: 12px;
+  padding: 10px 18px; cursor: pointer; box-shadow: 0 3px 0 #b8860b;
+}
+.subBtn:active { transform: translateY(2px); box-shadow: 0 1px 0 #b8860b; }
+.resultText { text-align: center; font-size: 18px; font-weight: bold; color: #ffd94d; min-height: 26px; margin-bottom: 6px; }
+.hintText { text-align: center; font-size: 13px; color: #bcd8f5; margin-bottom: 8px; }
+.decoRow {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 7px;
+  background: #2a3d5f; border: 2px solid #4a6ea8; border-radius: 10px; padding: 6px 8px;
+}
+.decoLabel { font-size: 13px; font-weight: bold; width: 62px; flex-shrink: 0; color: #dff3ff; }
+.decoOpts { display: flex; gap: 5px; flex-wrap: wrap; }
+.decoBtn {
+  font-family: inherit; font-size: 13px; font-weight: bold;
+  padding: 6px 9px; border-radius: 9px; cursor: pointer;
+  background: #eaf6ff; color: #173a5e; border: 2px solid #9cc3e8;
+}
+.decoBtn.sel { background: #ffd94d; border-color: #b8860b; }
+#decoScoreLine { text-align: center; font-size: 15px; margin: 4px 0 8px; }
+#decoScoreLine b { color: #ffd94d; font-size: 18px; }
+#comboLine { text-align: center; font-size: 14px; color: #ffb3d9; font-weight: bold; min-height: 20px; }
+#scorePanel {
+  background: #2a3d5f; border: 2px solid #4a6ea8; border-radius: 12px;
+  padding: 12px 16px; text-align: center; margin-bottom: 10px;
+}
+#scorePanel .row { display: flex; justify-content: space-between; font-size: 15px; margin: 3px 0; }
+#scorePanel .row b { color: #ffd94d; }
+#totalScore { font-size: 40px; font-weight: bold; color: #ffd94d; margin: 6px 0 2px; }
+#rankText { font-size: 17px; font-weight: bold; color: #ffb3d9; margin-bottom: 4px; }
+#bestLine { font-size: 14px; color: #bcd8f5; }
+#shareText { font-size: 13px; color: #dff3ff; margin-top: 8px; background: #1d2b45; border-radius: 8px; padding: 7px; }
+/* narrow phones (around 360px wide): shrink text a little so the whole
+   title card fits without anything being hidden */
+@media (max-width: 380px) {
+  body { padding: 8px; }
+  h1 { font-size: 21px; }
+  #hud { font-size: 13px; padding: 5px 9px; }
+  .screen { padding: 16px 12px; }
+  .screen h2 { font-size: 21px; }
+  .screen p { font-size: 13px; line-height: 1.6; }
+  .bigBtn { font-size: 18px; padding: 11px 28px; }
+  .moveBtn { width: 80px; height: 60px; font-size: 24px; }
+  .subBtn { font-size: 14px; padding: 9px 12px; }
+}
+</style>
+</head>
+<body>
+<h1>⛄ 雪だるま作り</h1>
+<div id="hud">
+  <span id="phaseLabel">スタート</span>
+  <span id="timerWrap">⏰ <b id="timerLabel">20</b>秒</span>
+  <span>スコア <b id="scorePreview">0</b></span>
+</div>
+<div id="stage">
+  <div id="snowfall"></div>
+
+  <div id="titleScreen" class="screen">
+    <h2>⛄ 雪だるま作り</h2>
+    <p>① 体の雪玉を転がして大きくしよう<br>
+       ② 次に頭の雪玉を転がそう<br>
+       ③ 頭を中心に積んで、飾って完成！</p>
+    <p>体と頭は合わせて20秒。大きさは雪玉の見た目で判断してね。<br>
+       頭が体より大きくなると潰れて失敗！<br>
+       頭が体の約2/3くらいだとバランスボーナスだよ</p>
+    <p>岩や木は雪玉の近くにも出るよ。✨はボーナス！</p>
+    <button id="startBtn" class="bigBtn">スタート！</button>
+    <p id="titleBest" style="margin-top:10px;">ベストスコア：0点</p>
+  </div>
+
+  <div id="rollScreen" class="hidden">
+    <div id="groundLine"></div>
+    <div id="obstacleLayer"></div>
+    <div id="bodyPreview" class="hidden"></div>
+    <div id="bodyPreviewLabel" class="hidden">体</div>
+    <div id="ball"><div id="ballInner"></div></div>
+    <div id="rollHint">◀ ▶ ボタンかドラッグで転がそう！</div>
+  </div>
+
+  <svg id="snowmanSvg" class="hidden" viewBox="0 0 200 220" preserveAspectRatio="xMidYMax meet">
+    <ellipse cx="100" cy="206" rx="86" ry="10" fill="#ffffff" opacity="0.85"></ellipse>
+    <line id="guideLine" x1="100" y1="8" x2="100" y2="200" stroke="#ff8c1a" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.85"></line>
+    <g id="snowmanAll">
+      <g id="bodyGroup">
+        <line id="armL" x1="58" y1="150" x2="26" y2="128" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"></line>
+        <line id="armR" x1="142" y1="150" x2="174" y2="128" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"></line>
+        <circle id="bodyCircle" cx="100" cy="158" r="44" fill="#ffffff" stroke="#b9d6ee" stroke-width="2"></circle>
+        <g id="buttonsG">
+          <circle id="btnA" cx="100" cy="146" r="4" fill="#33415c" style="display:none"></circle>
+          <circle id="btnB" cx="100" cy="162" r="4" fill="#33415c" style="display:none"></circle>
+          <circle id="btnC" cx="100" cy="178" r="4" fill="#33415c" style="display:none"></circle>
+        </g>
+      </g>
+      <g id="headGroup">
+        <g id="headScaleG">
+          <circle id="headCircle" cx="100" cy="92" r="29" fill="#ffffff" stroke="#b9d6ee" stroke-width="2"></circle>
+          <g id="eyes1" style="display:none">
+            <circle cx="90" cy="88" r="3" fill="#222"></circle>
+            <circle cx="110" cy="88" r="3" fill="#222"></circle>
+          </g>
+          <g id="eyes2" style="display:none">
+            <path d="M84 90 Q90 82 96 90" fill="none" stroke="#222" stroke-width="2.6" stroke-linecap="round"></path>
+            <path d="M104 90 Q110 82 116 90" fill="none" stroke="#222" stroke-width="2.6" stroke-linecap="round"></path>
+          </g>
+          <g id="eyes3" style="display:none">
+            <circle cx="90" cy="87" r="5" fill="#222"></circle>
+            <circle cx="110" cy="87" r="5" fill="#222"></circle>
+            <circle cx="92" cy="85" r="1.8" fill="#fff"></circle>
+            <circle cx="112" cy="85" r="1.8" fill="#fff"></circle>
+          </g>
+          <g id="nose1" style="display:none">
+            <polygon points="100,92 112,96 100,99" fill="#ff8c1a" stroke="#d96f00" stroke-width="1"></polygon>
+          </g>
+          <g id="nose2" style="display:none">
+            <polygon points="100,91 120,97 100,101" fill="#ff8c1a" stroke="#d96f00" stroke-width="1"></polygon>
+          </g>
+          <g id="nose3" style="display:none">
+            <circle cx="100" cy="95" r="4.5" fill="#e64545"></circle>
+          </g>
+          <g id="mouth1" style="display:none">
+            <path d="M90 104 Q100 112 110 104" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round"></path>
+          </g>
+          <g id="mouth2" style="display:none">
+            <path d="M88 102 Q100 118 112 102 Q100 110 88 102" fill="#7a3b2e" stroke="#222" stroke-width="1.6"></path>
+          </g>
+          <g id="mouth3" style="display:none">
+            <path d="M94 106 Q100 109 106 106" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round"></path>
+          </g>
+          <circle cx="80" cy="100" r="5" fill="#ffb3d9" opacity="0.75"></circle>
+          <circle cx="120" cy="100" r="5" fill="#ffb3d9" opacity="0.75"></circle>
+          <g id="hat1" style="display:none">
+            <polygon points="82,70 118,70 112,44 88,44" fill="#7d8aa0" stroke="#5a6a82" stroke-width="2"></polygon>
+            <rect x="78" y="66" width="44" height="7" rx="3" fill="#5a6a82"></rect>
+          </g>
+          <g id="hat2" style="display:none">
+            <path d="M74 72 A27 27 0 0 1 126 72 Z" fill="#2fa8a0" stroke="#1f7a73" stroke-width="2"></path>
+            <rect x="72" y="68" width="56" height="9" rx="4" fill="#ffd94d"></rect>
+            <circle cx="100" cy="44" r="7" fill="#fff" stroke="#d9e6f2" stroke-width="1.5"></circle>
+          </g>
+          <g id="hat3" style="display:none">
+            <path d="M76 70 Q84 38 116 34 Q128 40 124 54 Q118 62 122 70 Z" fill="#e64545" stroke="#b02e2e" stroke-width="2"></path>
+            <rect x="73" y="66" width="54" height="10" rx="5" fill="#ffffff" stroke="#d9e6f2" stroke-width="1.5"></rect>
+            <circle cx="122" cy="52" r="7" fill="#ffffff" stroke="#d9e6f2" stroke-width="1.5"></circle>
+          </g>
+        </g>
+      </g>
+      <g id="scarfG" style="display:none">
+        <rect id="scarfBand" x="74" y="112" width="52" height="13" rx="6" fill="#e64545"></rect>
+        <rect id="scarfTail" x="112" y="120" width="13" height="30" rx="5" fill="#e64545"></rect>
+      </g>
+    </g>
+  </svg>
+
+  <div id="failScreen" class="screen hidden">
+    <h2>💥 つぶれちゃった…</h2>
+    <p>頭の雪玉が体より大きくなって、<br>体が潰れてしまったよ。<br>次は頭を少し小さめに転がしてみよう！</p>
+    <button id="failRetryBtn" class="bigBtn">もう一度挑戦！</button>
+  </div>
+
+  <div id="banner" class="hidden"></div>
+  <div id="confettiBox"></div>
+</div>
+
+<div id="controls">
+  <div id="rollControls" class="hidden">
+    <div class="ctrlRow">
+      <button id="leftBtn" class="moveBtn">◀</button>
+      <button id="finishRollBtn" class="subBtn">体はこれでOK！頭へ ▶</button>
+      <button id="rightBtn" class="moveBtn">▶</button>
+    </div>
+  </div>
+
+  <div id="stackControls" class="hidden">
+    <div class="hintText">頭の雪玉が中心に来たタイミングで積もう！</div>
+    <div id="stackResult" class="resultText"></div>
+    <div class="ctrlRow">
+      <button id="dropBtn" class="bigBtn" style="margin-top:0;">積む！</button>
+      <button id="toDecoBtn" class="bigBtn hidden" style="margin-top:0;">飾り付けへ ▶</button>
+    </div>
+  </div>
+
+  <div id="decoControls" class="hidden">
+    <div class="decoRow"><span class="decoLabel">目</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="eyes" data-val="1">まる目</button>
+      <button class="decoBtn" data-cat="eyes" data-val="2">にっこり</button>
+      <button class="decoBtn" data-cat="eyes" data-val="3">きらきら</button>
+    </span></div>
+    <div class="decoRow"><span class="decoLabel">鼻</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="nose" data-val="1">にんじん小</button>
+      <button class="decoBtn" data-cat="nose" data-val="2">にんじん大</button>
+      <button class="decoBtn" data-cat="nose" data-val="3">まる鼻</button>
+    </span></div>
+    <div class="decoRow"><span class="decoLabel">口</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="mouth" data-val="1">にっこり</button>
+      <button class="decoBtn" data-cat="mouth" data-val="2">大笑い</button>
+      <button class="decoBtn" data-cat="mouth" data-val="3">おすまし</button>
+    </span></div>
+    <div class="decoRow"><span class="decoLabel">マフラー</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="scarf" data-val="0">なし</button>
+      <button class="decoBtn" data-cat="scarf" data-val="1">赤</button>
+      <button class="decoBtn" data-cat="scarf" data-val="2">青</button>
+      <button class="decoBtn" data-cat="scarf" data-val="3">緑</button>
+      <button class="decoBtn" data-cat="scarf" data-val="4">ピンク</button>
+    </span></div>
+    <div class="decoRow"><span class="decoLabel">帽子</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="hat" data-val="0">なし</button>
+      <button class="decoBtn" data-cat="hat" data-val="1">バケツ</button>
+      <button class="decoBtn" data-cat="hat" data-val="2">ニット帽</button>
+      <button class="decoBtn" data-cat="hat" data-val="3">サンタ帽</button>
+    </span></div>
+    <div class="decoRow"><span class="decoLabel">ボタン</span><span class="decoOpts">
+      <button class="decoBtn" data-cat="buttons" data-val="0">なし</button>
+      <button class="decoBtn" data-cat="buttons" data-val="2">2個</button>
+      <button class="decoBtn" data-cat="buttons" data-val="3">3個</button>
+    </span></div>
+    <div id="comboLine"></div>
+    <div id="decoScoreLine">飾りスコア <b id="decoScoreVal">0</b> 点</div>
+    <div class="ctrlRow"><button id="completeBtn" class="bigBtn" style="margin-top:0;">完成！⛄</button></div>
+  </div>
+
+  <div id="doneControls" class="hidden">
+    <div id="scorePanel">
+      <div class="row"><span>体の大きさ</span><b id="sizeScoreVal">0点</b></div>
+      <div class="row"><span>大きさのバランス</span><b id="balanceScoreVal">0点</b></div>
+      <div class="row"><span>積み方の安定</span><b id="stabScoreVal">0点</b></div>
+      <div class="row"><span>飾りの完成度</span><b id="decoScoreVal2">0点</b></div>
+      <div id="totalScore">0点</div>
+      <div id="rankText"></div>
+      <div id="bestLine">ベストスコア：<span id="bestScore">0</span>点</div>
+      <div id="shareText"></div>
+    </div>
+    <div class="ctrlRow"><button id="retryBtn" class="bigBtn" style="margin-top:0;">もう一度作る</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ROLL_TIME = 20;
+  var TICK_MS = 50;
+  var MOVE_SPEED = 30;      // units per second (field = 0..100)
+  var STEP_MOVE = 3;        // per click
+  var GROW_RATE = 0.7;
+  var BODY_MIN = 15;        // minimum body size to move on to the head
+  var IDEAL_RATIO = 0.65;   // ideal head/body size ratio
+  var WARN_RATIO = 0.85;    // ratio where the danger warning starts
+  var SCARF_COLORS = { 1: "#e64545", 2: "#3f7fdb", 3: "#3fae6a", 4: "#f27bb5" };
+
+  var state = {
+    phase: "title",
+    timeLeft: ROLL_TIME,
+    ballX: 50,
+    ballSize: 0,
+    bodySize: 0,
+    headSize: 0,
+    distance: 0,
+    moving: 0,
+    dragTarget: null,
+    invuln: 0,
+    obstacles: [],
+    sparkles: [],
+    obsTimer: 0,
+    sparkTimer: 0,
+    stayMin: 50,
+    stayMax: 50,
+    stayTime: 0,
+    warned: false,
+    nextId: 1,
+    sizeScore: 0,
+    balanceScore: 0,
+    balancePerfect: false,
+    ratio: 0,
+    failed: false,
+    headX: 50,
+    headDir: 1,
+    headSpeed: 34,
+    stackTime: 0,
+    dropped: false,
+    offsetPct: 0,
+    stabilityScore: 0,
+    tilt: 0,
+    deco: { eyes: 0, nose: 0, mouth: 0, scarf: 0, hat: 0, buttons: 0 },
+    decoScore: 0,
+    totalScore: 0,
+    bestScore: 0,
+    _bodyR: 44,
+    _headR: 29,
+    _bodyCy: 158,
+    _headCyDropped: 92,
+    _headCyCrushed: 150
+  };
+
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    phaseLabel: $("phaseLabel"), timerLabel: $("timerLabel"), scorePreview: $("scorePreview"),
+    stage: $("stage"), snowfall: $("snowfall"),
+    titleScreen: $("titleScreen"), titleBest: $("titleBest"), startBtn: $("startBtn"),
+    rollScreen: $("rollScreen"), ball: $("ball"), ballInner: $("ballInner"),
+    obstacleLayer: $("obstacleLayer"),
+    bodyPreview: $("bodyPreview"), bodyPreviewLabel: $("bodyPreviewLabel"), rollHint: $("rollHint"),
+    rollControls: $("rollControls"), leftBtn: $("leftBtn"), rightBtn: $("rightBtn"), finishRollBtn: $("finishRollBtn"),
+    snowmanSvg: $("snowmanSvg"), snowmanAll: $("snowmanAll"), bodyGroup: $("bodyGroup"),
+    headGroup: $("headGroup"), headScaleG: $("headScaleG"),
+    bodyCircle: $("bodyCircle"), headCircle: $("headCircle"), guideLine: $("guideLine"),
+    armL: $("armL"), armR: $("armR"), btnA: $("btnA"), btnB: $("btnB"), btnC: $("btnC"), scarfG: $("scarfG"),
+    stackControls: $("stackControls"), dropBtn: $("dropBtn"), toDecoBtn: $("toDecoBtn"), stackResult: $("stackResult"),
+    decoControls: $("decoControls"), decoScoreVal: $("decoScoreVal"), comboLine: $("comboLine"), completeBtn: $("completeBtn"),
+    doneControls: $("doneControls"), sizeScoreVal: $("sizeScoreVal"), balanceScoreVal: $("balanceScoreVal"),
+    stabScoreVal: $("stabScoreVal"), decoScoreVal2: $("decoScoreVal2"), totalScore: $("totalScore"),
+    rankText: $("rankText"), bestScore: $("bestScore"), shareText: $("shareText"), retryBtn: $("retryBtn"),
+    failScreen: $("failScreen"), failRetryBtn: $("failRetryBtn"),
+    banner: $("banner"), confettiBox: $("confettiBox")
+  };
+
+  function loadBest() {
+    try {
+      var v = parseInt(window.localStorage.getItem("snowmanBest") || "0", 10);
+      state.bestScore = isNaN(v) ? 0 : v;
+    } catch (err) { state.bestScore = 0; }
+    el.titleBest.textContent = "ベストスコア：" + state.bestScore + "点";
+  }
+  function saveBest() {
+    try { window.localStorage.setItem("snowmanBest", String(state.bestScore)); } catch (err) { /* ignore */ }
+  }
+
+  var audioCtx = null;
+  function beep(freq, dur, delay) {
+    try {
+      if (!window.AudioContext && !window.webkitAudioContext) { return; }
+      if (!audioCtx) { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      var t0 = audioCtx.currentTime + (delay || 0);
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.frequency.value = freq;
+      osc.type = "sine";
+      gain.gain.setValueAtTime(0.12, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t0); osc.stop(t0 + dur);
+    } catch (err) { /* ignore */ }
+  }
+
+  function makeSnowfall() {
+    for (var i = 0; i < 24; i++) {
+      var f = document.createElement("span");
+      f.className = "flake";
+      f.textContent = "❄";
+      f.style.left = (Math.random() * 100) + "%";
+      f.style.fontSize = (9 + Math.random() * 12) + "px";
+      f.style.animationDuration = (4 + Math.random() * 5) + "s";
+      f.style.animationDelay = (-Math.random() * 6) + "s";
+      f.style.opacity = String(0.5 + Math.random() * 0.5);
+      el.snowfall.appendChild(f);
+    }
+  }
+
+  function showBanner(text, ms) {
+    el.banner.textContent = text;
+    el.banner.classList.remove("hidden");
+    setTimeout(function () { el.banner.classList.add("hidden"); }, ms || 1100);
+  }
+
+  function addFloater(text, xPct, bottomPx, color) {
+    var f = document.createElement("div");
+    f.className = "floater";
+    f.textContent = text;
+    f.style.left = xPct + "%";
+    f.style.bottom = bottomPx + "px";
+    if (color) { f.style.color = color; }
+    el.rollScreen.appendChild(f);
+    setTimeout(function () { if (f.parentNode) { f.parentNode.removeChild(f); } }, 950);
+  }
+
+  function ballRadiusUnits() { return 3 + state.ballSize * 0.09; }
+
+  function computeBalance(headSize, bodySize) {
+    if (bodySize <= 0) { return { pts: 0, ratio: 0, perfect: false }; }
+    var ratio = headSize / bodySize;
+    var d = Math.abs(ratio - IDEAL_RATIO);
+    var pts = Math.round(300 * Math.max(0, 1 - d / 0.5));
+    var perfect = d <= 0.05 + 1e-9; // epsilon: ratio exactly 0.60/0.70 must count as perfect
+    if (perfect) { pts += 100; }
+    return { pts: pts, ratio: ratio, perfect: perfect };
+  }
+
+  function renderRoll() {
+    var px = 30 + state.ballSize * 1.05;
+    el.ball.style.width = px + "px";
+    el.ball.style.height = px + "px";
+    el.ball.style.left = state.ballX + "%";
+    el.ballInner.style.transform = "rotate(" + (state.distance * 2.2) + "deg)";
+    var ratioNow = (state.phase === "rollHead" && state.bodySize > 0) ? state.ballSize / state.bodySize : 0;
+    var warn = ratioNow >= WARN_RATIO;
+
+    var showPrev = state.phase === "rollHead";
+    el.bodyPreview.classList.toggle("hidden", !showPrev);
+    el.bodyPreviewLabel.classList.toggle("hidden", !showPrev);
+    if (showPrev) {
+      var bpx = 30 + state.bodySize * 1.05;
+      el.bodyPreview.style.width = bpx + "px";
+      el.bodyPreview.style.height = bpx + "px";
+      el.bodyPreview.classList.toggle("warn", warn);
+      if (warn && !state.warned) {
+        state.warned = true;
+        addFloater("そろそろ危ない！", state.ballX, 175, "#e64545");
+        beep(520, 0.1);
+      }
+    }
+
+    var t = Math.max(0, Math.ceil(state.timeLeft));
+    el.timerLabel.textContent = String(t);
+    var rolling = state.phase === "rollBody" || state.phase === "rollHead";
+    if (state.timeLeft <= 5.05 && rolling) { el.timerLabel.classList.add("danger"); }
+    else { el.timerLabel.classList.remove("danger"); }
+
+    var layer = el.obstacleLayer;
+    var seen = {};
+    var i, node, item;
+    for (i = 0; i < state.obstacles.length; i++) {
+      item = state.obstacles[i];
+      seen["o" + item.id] = true;
+      node = layer.querySelector('[data-key="o' + item.id + '"]');
+      if (!node) {
+        node = document.createElement("div");
+        node.className = "obstacle";
+        node.setAttribute("data-key", "o" + item.id);
+        node.textContent = item.type === "tree" ? "🌲" : "🪨";
+        layer.appendChild(node);
+      }
+      node.style.left = item.x + "%";
+    }
+    for (i = 0; i < state.sparkles.length; i++) {
+      item = state.sparkles[i];
+      seen["s" + item.id] = true;
+      node = layer.querySelector('[data-key="s' + item.id + '"]');
+      if (!node) {
+        node = document.createElement("div");
+        node.className = "sparkle";
+        node.setAttribute("data-key", "s" + item.id);
+        node.textContent = "✨";
+        layer.appendChild(node);
+      }
+      node.style.left = item.x + "%";
+    }
+    var children = layer.childNodes;
+    for (i = children.length - 1; i >= 0; i--) {
+      node = children[i];
+      if (node.getAttribute && !seen[node.getAttribute("data-key")]) { layer.removeChild(node); }
+    }
+  }
+
+  function spawnObstacle(forceNear) {
+    var r = ballRadiusUnits();
+    var x;
+    var near = forceNear || Math.random() < 0.55;
+    if (near) {
+      var dist = r + 4 + Math.random() * 7;
+      var side = Math.random() < 0.5 ? -1 : 1;
+      x = state.ballX + side * dist;
+      if (x < 6 || x > 94) { x = state.ballX - side * dist; }
+    } else {
+      x = 8 + Math.random() * 84;
+    }
+    x = Math.max(6, Math.min(94, x));
+    state.obstacles.push({ id: state.nextId++, x: x, type: Math.random() < 0.4 ? "tree" : "rock" });
+  }
+  function spawnSparkle() {
+    var x = 8 + Math.random() * 84;
+    state.sparkles.push({ id: state.nextId++, x: x });
+  }
+
+  function moveBall(dx) {
+    if (dx === 0) { return; }
+    var before = state.ballX;
+    state.ballX = Math.max(5, Math.min(95, state.ballX + dx));
+    var moved = Math.abs(state.ballX - before);
+    state.distance += moved;
+    if (moved > 0) {
+      state.ballSize = Math.min(100, state.ballSize + moved * GROW_RATE * (1 - state.ballSize / 150));
+    }
+  }
+
+  function checkCollisions() {
+    var r = ballRadiusUnits();
+    var i, item;
+    if (state.invuln > 0) { state.invuln--; }
+    for (i = state.obstacles.length - 1; i >= 0; i--) {
+      item = state.obstacles[i];
+      if (Math.abs(state.ballX - item.x) < r + 2.5 && state.invuln === 0) {
+        state.obstacles.splice(i, 1);
+        state.ballSize = Math.max(0, state.ballSize * 0.88 - 1);
+        state.invuln = 16;
+        el.ball.classList.remove("shake");
+        void el.ball.offsetWidth;
+        el.ball.classList.add("shake");
+        addFloater("ガツン！", state.ballX, 130, "#e64545");
+        beep(130, 0.15);
+      }
+    }
+    for (i = state.sparkles.length - 1; i >= 0; i--) {
+      item = state.sparkles[i];
+      if (Math.abs(state.ballX - item.x) < r + 2) {
+        state.sparkles.splice(i, 1);
+        state.ballSize = Math.min(100, state.ballSize + 6);
+        addFloater("+6 ✨", state.ballX, 140, "#2f8fe0");
+        beep(880, 0.12);
+      }
+    }
+  }
+
+  function updateHud() {
+    var labels = {
+      title: "スタート", rollBody: "① 体を転がす", rollHead: "② 頭を転がす",
+      stack: "③ 積む", decorate: "④ 飾る", done: "完成！", failed: "失敗…"
+    };
+    el.phaseLabel.textContent = labels[state.phase] || "";
+    var preview;
+    if (state.phase === "rollBody") { preview = Math.round(state.ballSize * 3); }
+    else if (state.phase === "rollHead") { preview = state.sizeScore; }
+    else { preview = state.sizeScore + state.balanceScore + state.stabilityScore + state.decoScore; }
+    el.scorePreview.textContent = String(preview);
+  }
+
+  function setPhase(p) {
+    state.phase = p;
+    el.titleScreen.classList.toggle("hidden", p !== "title");
+    var rolling = p === "rollBody" || p === "rollHead";
+    el.rollScreen.classList.toggle("hidden", !rolling);
+    el.rollControls.classList.toggle("hidden", !rolling);
+    var showSvg = (p === "stack" || p === "decorate" || p === "done" || p === "failed");
+    el.snowmanSvg.classList.toggle("hidden", !showSvg);
+    el.stackControls.classList.toggle("hidden", p !== "stack");
+    el.decoControls.classList.toggle("hidden", p !== "decorate");
+    el.doneControls.classList.toggle("hidden", p !== "done");
+    if (p !== "failed") { el.failScreen.classList.add("hidden"); }
+    el.guideLine.style.display = (p === "stack") ? "" : "none";
+    el.finishRollBtn.textContent = p === "rollHead" ? "この頭で積む！" : "体はこれでOK！頭へ ▶";
+    el.rollHint.textContent = p === "rollHead"
+      ? "体より大きくならないように転がそう！左の体と比べよう"
+      : "◀ ▶ ボタンかドラッグで転がそう！大きさは見た目で判断してね";
+    updateHud();
+  }
+
+  function layoutSnowman() {
+    var bodyR = 26 + state.bodySize * 0.24;
+    var ratio = state.bodySize > 0 ? state.headSize / state.bodySize : IDEAL_RATIO;
+    var visRatio = Math.max(0.25, Math.min(0.98, ratio));
+    var headR = Math.max(9, bodyR * visRatio);
+    var bodyCy = 202 - bodyR;
+    var headCyDropped = bodyCy - bodyR - headR * 0.72;
+    state._bodyR = bodyR;
+    state._headR = headR;
+    state._bodyCy = bodyCy;
+    state._headCyDropped = headCyDropped;
+    el.bodyCircle.setAttribute("r", bodyR.toFixed(1));
+    el.bodyCircle.setAttribute("cy", bodyCy.toFixed(1));
+    el.armL.setAttribute("x1", (100 - bodyR * 0.92).toFixed(1));
+    el.armL.setAttribute("y1", (bodyCy - bodyR * 0.08).toFixed(1));
+    el.armL.setAttribute("x2", (100 - bodyR * 1.55).toFixed(1));
+    el.armL.setAttribute("y2", (bodyCy - bodyR * 0.55).toFixed(1));
+    el.armR.setAttribute("x1", (100 + bodyR * 0.92).toFixed(1));
+    el.armR.setAttribute("y1", (bodyCy - bodyR * 0.08).toFixed(1));
+    el.armR.setAttribute("x2", (100 + bodyR * 1.55).toFixed(1));
+    el.armR.setAttribute("y2", (bodyCy - bodyR * 0.55).toFixed(1));
+    el.btnA.setAttribute("cy", (bodyCy - bodyR * 0.28).toFixed(1));
+    el.btnB.setAttribute("cy", (bodyCy + bodyR * 0.02).toFixed(1));
+    el.btnC.setAttribute("cy", (bodyCy + bodyR * 0.32).toFixed(1));
+    var s = headR / 29;
+    el.headScaleG.setAttribute("transform", "translate(100 92) scale(" + s.toFixed(3) + ") translate(-100 -92)");
+    var neckY = headCyDropped + headR * 0.62;
+    el.scarfG.setAttribute("transform", "translate(0 " + (neckY - 112).toFixed(1) + ")");
+    applySnowmanTransform();
+  }
+
+  function applySnowmanTransform() {
+    var tx = (state.headX - 50) * 1.1;
+    var headCyNow;
+    if (state.phase === "failed") { headCyNow = state._headCyCrushed; }
+    else if (state.dropped) { headCyNow = state._headCyDropped; }
+    else { headCyNow = state._headCyDropped - 44; }
+    var ty = headCyNow - 92;
+    el.headGroup.setAttribute("transform", "translate(" + tx.toFixed(1) + " " + ty.toFixed(1) + ")");
+    el.snowmanAll.setAttribute("transform", "rotate(" + state.tilt.toFixed(1) + " 100 205)");
+  }
+
+  function resetState() {
+    state.timeLeft = ROLL_TIME;
+    state.ballX = 50;
+    state.ballSize = 0;
+    state.bodySize = 0;
+    state.headSize = 0;
+    state.distance = 0;
+    state.moving = 0;
+    state.dragTarget = null;
+    state.invuln = 0;
+    state.obstacles = [];
+    state.sparkles = [];
+    state.obsTimer = 0;
+    state.sparkTimer = 0;
+    state.stayMin = 50;
+    state.stayMax = 50;
+    state.stayTime = 0;
+    state.warned = false;
+    state.sizeScore = 0;
+    state.balanceScore = 0;
+    state.balancePerfect = false;
+    state.ratio = 0;
+    state.failed = false;
+    state.headX = 50;
+    state.headDir = 1;
+    state.headSpeed = 34;
+    state.stackTime = 0;
+    state.dropped = false;
+    state.offsetPct = 0;
+    state.stabilityScore = 0;
+    state.tilt = 0;
+    state.deco = { eyes: 0, nose: 0, mouth: 0, scarf: 0, hat: 0, buttons: 0 };
+    state.decoScore = 0;
+    state.totalScore = 0;
+    el.obstacleLayer.innerHTML = "";
+    el.confettiBox.innerHTML = "";
+    el.stackResult.textContent = "";
+    el.dropBtn.classList.remove("hidden");
+    el.toDecoBtn.classList.add("hidden");
+    el.failScreen.classList.add("hidden");
+    el.bodyGroup.style.transition = "";
+    el.bodyGroup.setAttribute("transform", "");
+    el.headGroup.style.transition = "";
+    layoutSnowman();
+    refreshDeco();
+    renderRoll();
+    updateHud();
+  }
+
+  function startGame() {
+    resetState();
+    setPhase("rollBody");
+    spawnObstacle(false); spawnObstacle(false); spawnSparkle();
+    renderRoll();
+  }
+
+  function finishBody() {
+    if (state.phase !== "rollBody") { return; }
+    if (state.ballSize < BODY_MIN) {
+      addFloater("もう少し大きくしよう！", state.ballX, 150, "#e64545");
+      beep(220, 0.1);
+      return;
+    }
+    state.bodySize = state.ballSize;
+    state.sizeScore = Math.round(state.bodySize * 3);
+    state.ballSize = 0;
+    state.ballX = 50;
+    state.distance = 0;
+    state.moving = 0;
+    state.dragTarget = null;
+    state.invuln = 0;
+    state.obstacles = [];
+    state.sparkles = [];
+    state.obsTimer = 0;
+    state.sparkTimer = 0;
+    state.stayMin = 50;
+    state.stayMax = 50;
+    state.stayTime = 0;
+    state.warned = false;
+    el.obstacleLayer.innerHTML = "";
+    setPhase("rollHead");
+    spawnObstacle(false); spawnSparkle();
+    showBanner("次は頭！体より大きくしないでね", 1400);
+    beep(660, 0.12); beep(880, 0.14, 0.12);
+    renderRoll();
+    updateHud();
+  }
+
+  function finishHead() {
+    if (state.phase !== "rollHead") { return; }
+    if (state.ballSize >= state.bodySize) { crushFail(); return; }
+    state.headSize = Math.max(5, state.ballSize);
+    goStack();
+  }
+
+  function onRollTimeout() {
+    if (state.phase === "rollBody") {
+      state.bodySize = Math.max(10, state.ballSize);
+      state.sizeScore = Math.round(state.bodySize * 3);
+      state.headSize = Math.max(5, state.bodySize * 0.5);
+      showBanner("時間切れ！小さい頭で積もう", 1400);
+      beep(660, 0.12);
+      goStack();
+    } else if (state.phase === "rollHead") {
+      state.headSize = Math.max(5, state.ballSize);
+      showBanner("時間切れ！", 1200);
+      beep(660, 0.12);
+      goStack();
+    }
+  }
+
+  function goStack() {
+    state.moving = 0;
+    state.dragTarget = null;
+    var bal = computeBalance(state.headSize, state.bodySize);
+    state.balanceScore = bal.pts;
+    state.balancePerfect = bal.perfect;
+    state.ratio = bal.ratio;
+    state.headX = 50;
+    state.headDir = 1;
+    state.stackTime = 0;
+    state.dropped = false;
+    state.tilt = 0;
+    layoutSnowman();
+    setPhase("stack");
+    if (bal.perfect) {
+      showBanner("ぴったりバランス！", 1400);
+      beep(784, 0.12); beep(1046, 0.16, 0.12);
+    }
+    updateHud();
+  }
+
+  function crushFail() {
+    if (state.phase !== "rollHead") { return; }
+    state.headSize = state.ballSize;
+    state.failed = true;
+    state.moving = 0;
+    state.dragTarget = null;
+    layoutSnowman();
+    var squashedTop = 202 - 2 * state._bodyR * 0.22;
+    state._headCyCrushed = squashedTop - state._headR * 0.62;
+    state.headX = 50;
+    state.tilt = 0;
+    setPhase("failed");
+    el.bodyGroup.style.transition = "transform .45s ease-in";
+    el.bodyGroup.setAttribute("transform", "translate(100 202) scale(1 0.22) translate(-100 -202)");
+    el.headGroup.style.transition = "transform .45s ease-in";
+    applySnowmanTransform();
+    showBanner("つぶれた！", 1500);
+    beep(160, 0.25); beep(90, 0.3, 0.1);
+    setTimeout(function () {
+      if (state.phase === "failed") { el.failScreen.classList.remove("hidden"); }
+    }, 750);
+    updateHud();
+  }
+
+  function dropHead() {
+    if (state.phase !== "stack" || state.dropped) { return; }
+    state.dropped = true;
+    var offset = Math.abs(state.headX - 50);
+    state.offsetPct = Math.min(100, offset / 35 * 100);
+    var sc = Math.round(300 * (1 - state.offsetPct / 100));
+    if (state.offsetPct <= 12) { sc += 100; }
+    state.stabilityScore = Math.max(30, sc);
+    state.tilt = (state.headX - 50) / 35 * 9;
+    el.headGroup.style.transition = "transform .35s ease-in";
+    applySnowmanTransform();
+    var msg;
+    if (state.offsetPct <= 12) { msg = "ぴったり！安定ボーナス " + state.stabilityScore + "点！"; beep(784, 0.12); beep(1046, 0.16, 0.12); }
+    else if (state.offsetPct <= 35) { msg = "いい感じ！安定 " + state.stabilityScore + "点"; beep(660, 0.12); }
+    else if (state.offsetPct <= 65) { msg = "ちょっと傾いた… 安定 " + state.stabilityScore + "点"; beep(440, 0.12); }
+    else { msg = "だいぶ傾いた！ 安定 " + state.stabilityScore + "点"; beep(330, 0.14); }
+    setTimeout(function () {
+      el.stackResult.textContent = msg;
+      el.dropBtn.classList.add("hidden");
+      el.toDecoBtn.classList.remove("hidden");
+      updateHud();
+    }, 400);
+  }
+
+  function computeDeco() {
+    var d = state.deco, pts = 0, filled = 0, combos = [];
+    if (d.eyes > 0) { pts += 30; filled++; }
+    if (d.nose > 0) { pts += 30; filled++; }
+    if (d.mouth > 0) { pts += 30; filled++; }
+    if (d.scarf > 0) { pts += 40; filled++; }
+    if (d.hat > 0) { pts += 40; filled++; }
+    if (d.buttons > 0) { pts += 30; filled++; }
+    if (filled === 6) { pts += 20; combos.push("フルセット +20"); }
+    if (d.hat === 3 && d.scarf === 1) { pts += 30; combos.push("クリスマスセット +30"); }
+    if (d.hat === 1 && d.nose === 2) { pts += 20; combos.push("定番セット +20"); }
+    if (d.hat === 2 && d.scarf === 2) { pts += 20; combos.push("冬のお出かけセット +20"); }
+    return { pts: pts, combos: combos };
+  }
+
+  function showSvg(id, on) { $(id).style.display = on ? "" : "none"; }
+
+  function refreshDeco() {
+    var d = state.deco;
+    showSvg("eyes1", d.eyes === 1); showSvg("eyes2", d.eyes === 2); showSvg("eyes3", d.eyes === 3);
+    showSvg("nose1", d.nose === 1); showSvg("nose2", d.nose === 2); showSvg("nose3", d.nose === 3);
+    showSvg("mouth1", d.mouth === 1); showSvg("mouth2", d.mouth === 2); showSvg("mouth3", d.mouth === 3);
+    showSvg("hat1", d.hat === 1); showSvg("hat2", d.hat === 2); showSvg("hat3", d.hat === 3);
+    showSvg("scarfG", d.scarf > 0);
+    if (d.scarf > 0) {
+      $("scarfBand").setAttribute("fill", SCARF_COLORS[d.scarf]);
+      $("scarfTail").setAttribute("fill", SCARF_COLORS[d.scarf]);
+    }
+    showSvg("btnA", d.buttons >= 2);
+    showSvg("btnB", d.buttons >= 2);
+    showSvg("btnC", d.buttons >= 3);
+    var btns = document.querySelectorAll(".decoBtn");
+    for (var i = 0; i < btns.length; i++) {
+      var cat = btns[i].getAttribute("data-cat");
+      var val = parseInt(btns[i].getAttribute("data-val"), 10);
+      btns[i].classList.toggle("sel", state.deco[cat] === val);
+    }
+    var res = computeDeco();
+    state.decoScore = res.pts;
+    el.decoScoreVal.textContent = String(res.pts);
+    el.comboLine.textContent = res.combos.length ? "🎁 " + res.combos.join("／") : "";
+    updateHud();
+  }
+
+  function launchConfetti() {
+    el.confettiBox.innerHTML = "";
+    var colors = ["#ff5a7a", "#ffd94d", "#7cc4ff", "#7be495", "#c39bff", "#ffb35a"];
+    for (var i = 0; i < 40; i++) {
+      var c = document.createElement("div");
+      c.className = "confetti";
+      c.style.left = (Math.random() * 100) + "%";
+      c.style.background = colors[i % colors.length];
+      c.style.animationDuration = (1.6 + Math.random() * 1.6) + "s";
+      c.style.animationDelay = (Math.random() * 0.7) + "s";
+      el.confettiBox.appendChild(c);
+    }
+  }
+
+  function completeGame() {
+    if (state.phase !== "decorate") { return; }
+    state.totalScore = state.sizeScore + state.balanceScore + state.stabilityScore + state.decoScore;
+    var isBest = state.totalScore > state.bestScore;
+    if (isBest) { state.bestScore = state.totalScore; saveBest(); }
+    el.sizeScoreVal.textContent = state.sizeScore + "点";
+    el.balanceScoreVal.textContent = state.balanceScore + "点" + (state.balancePerfect ? "（ぴったり！）" : "");
+    el.stabScoreVal.textContent = state.stabilityScore + "点";
+    el.decoScoreVal2.textContent = state.decoScore + "点";
+    el.totalScore.textContent = state.totalScore + "点";
+    var rank;
+    if (state.totalScore >= 1150) { rank = "👑 雪だるまマスター！"; }
+    else if (state.totalScore >= 900) { rank = "⛄ りっぱな雪だるま！"; }
+    else if (state.totalScore >= 580) { rank = "☃️ かわいい雪だるま"; }
+    else { rank = "❄️ ちび雪だるま"; }
+    el.rankText.textContent = rank + (isBest ? "（ベスト更新！）" : "");
+    el.bestScore.textContent = String(state.bestScore);
+    el.shareText.textContent = "雪だるま作りで " + state.totalScore + "点！何点取れる？ #雪だるま作り";
+    setPhase("done");
+    launchConfetti();
+    showBanner("完成！ " + state.totalScore + "点", 1600);
+    beep(523, 0.12); beep(659, 0.12, 0.12); beep(784, 0.12, 0.24); beep(1046, 0.2, 0.36);
+    updateHud();
+  }
+
+  function tick() {
+    var dt = TICK_MS / 1000;
+    if (state.phase === "rollBody" || state.phase === "rollHead") {
+      state.timeLeft -= dt;
+      if (state.moving !== 0) {
+        moveBall(state.moving * MOVE_SPEED * dt);
+      } else if (state.dragTarget !== null) {
+        var diff = state.dragTarget - state.ballX;
+        var step = Math.max(-1.5, Math.min(1.5, diff));
+        moveBall(step);
+      }
+      // stay-in-place detection: lingering in a small area spawns an obstacle nearby
+      if (state.ballX < state.stayMin) { state.stayMin = state.ballX; }
+      if (state.ballX > state.stayMax) { state.stayMax = state.ballX; }
+      if (state.stayMax - state.stayMin > 12) {
+        state.stayMin = state.ballX;
+        state.stayMax = state.ballX;
+        state.stayTime = 0;
+      } else {
+        state.stayTime += dt;
+        if (state.stayTime >= 2.2) {
+          state.stayTime = 0;
+          if (state.obstacles.length < 6) { spawnObstacle(true); }
+        }
+      }
+      state.obsTimer += dt;
+      state.sparkTimer += dt;
+      if (state.obsTimer >= 1.4) { state.obsTimer = 0; if (state.obstacles.length < 6) { spawnObstacle(false); } }
+      if (state.sparkTimer >= 3.5) { state.sparkTimer = 0; if (state.sparkles.length < 2) { spawnSparkle(); } }
+      checkCollisions();
+      if (state.phase === "rollHead" && state.ballSize >= state.bodySize) {
+        renderRoll();
+        crushFail();
+        return;
+      }
+      renderRoll();
+      updateHud();
+      if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        renderRoll();
+        onRollTimeout();
+      }
+    } else if (state.phase === "stack" && !state.dropped) {
+      state.stackTime += dt;
+      var spd = state.headSpeed + Math.min(26, state.stackTime * 2.2);
+      state.headX += state.headDir * spd * dt;
+      if (state.headX >= 85) { state.headX = 85; state.headDir = -1; }
+      if (state.headX <= 15) { state.headX = 15; state.headDir = 1; }
+      applySnowmanTransform();
+    }
+  }
+
+  function bindHold(btn, dir) {
+    function start(ev) { if (ev && ev.preventDefault) { ev.preventDefault(); } state.moving = dir; }
+    function stop() { if (state.moving === dir) { state.moving = 0; } }
+    btn.addEventListener("mousedown", start);
+    btn.addEventListener("mouseup", stop);
+    btn.addEventListener("mouseleave", stop);
+    btn.addEventListener("touchstart", start, { passive: false });
+    btn.addEventListener("touchend", stop);
+    btn.addEventListener("touchcancel", stop);
+    btn.addEventListener("click", function () {
+      if (state.phase === "rollBody" || state.phase === "rollHead") {
+        moveBall(dir * STEP_MOVE);
+        checkCollisions();
+        if (state.phase === "rollHead" && state.ballSize >= state.bodySize) { renderRoll(); crushFail(); return; }
+        renderRoll();
+        updateHud();
+      }
+    });
+  }
+
+  function stageXPct(clientX) {
+    var rect = el.stage.getBoundingClientRect();
+    if (!rect || rect.width === 0) { return null; }
+    var pct = (clientX - rect.left) / rect.width * 100;
+    return Math.max(5, Math.min(95, pct));
+  }
+
+  function bindDrag() {
+    el.stage.addEventListener("mousedown", function (ev) {
+      if (state.phase !== "rollBody" && state.phase !== "rollHead") { return; }
+      var p = stageXPct(ev.clientX);
+      if (p !== null) { state.dragTarget = p; }
+    });
+    el.stage.addEventListener("mousemove", function (ev) {
+      if ((state.phase !== "rollBody" && state.phase !== "rollHead") || state.dragTarget === null) { return; }
+      var p = stageXPct(ev.clientX);
+      if (p !== null) { state.dragTarget = p; }
+    });
+    window.addEventListener("mouseup", function () { state.dragTarget = null; });
+    el.stage.addEventListener("touchstart", function (ev) {
+      if (state.phase !== "rollBody" && state.phase !== "rollHead") { return; }
+      var t = ev.changedTouches && ev.changedTouches[0];
+      if (t) { var p = stageXPct(t.clientX); if (p !== null) { state.dragTarget = p; } }
+    }, { passive: true });
+    el.stage.addEventListener("touchmove", function (ev) {
+      if ((state.phase !== "rollBody" && state.phase !== "rollHead") || state.dragTarget === null) { return; }
+      var t = ev.changedTouches && ev.changedTouches[0];
+      if (t) { var p = stageXPct(t.clientX); if (p !== null) { state.dragTarget = p; } }
+    }, { passive: true });
+    el.stage.addEventListener("touchend", function () { state.dragTarget = null; });
+  }
+
+  function bindDeco() {
+    var btns = document.querySelectorAll(".decoBtn");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (state.phase !== "decorate") { return; }
+          var cat = btn.getAttribute("data-cat");
+          var val = parseInt(btn.getAttribute("data-val"), 10);
+          state.deco[cat] = val;
+          beep(700, 0.06);
+          refreshDeco();
+        });
+      })(btns[i]);
+    }
+  }
+
+  el.startBtn.addEventListener("click", startGame);
+  el.finishRollBtn.addEventListener("click", function () {
+    if (state.phase === "rollBody") { finishBody(); }
+    else if (state.phase === "rollHead") { finishHead(); }
+  });
+  el.dropBtn.addEventListener("click", dropHead);
+  el.toDecoBtn.addEventListener("click", function () { if (state.phase === "stack") { setPhase("decorate"); } });
+  el.completeBtn.addEventListener("click", completeGame);
+  el.retryBtn.addEventListener("click", startGame);
+  el.failRetryBtn.addEventListener("click", startGame);
+  bindHold(el.leftBtn, -1);
+  bindHold(el.rightBtn, 1);
+  bindDrag();
+  bindDeco();
+
+  loadBest();
+  makeSnowfall();
+  resetState();
+  setPhase("title");
+  setInterval(tick, TICK_MS);
+
+  window.snowmanGame = {
+    state: state,
+    start: startGame,
+    finishBody: finishBody,
+    finishHead: finishHead,
+    dropHead: dropHead,
+    complete: completeGame,
+    computeDeco: computeDeco,
+    computeBalance: computeBalance,
+    spawnObstacle: spawnObstacle,
+    tick: tick
+  };
+})();
+</script>
+</body>
+</html>
