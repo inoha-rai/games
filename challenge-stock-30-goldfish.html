@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>金魚すくい | イノハ雷の50日チャレンジ</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent;}
+body {
+margin: 0; padding: 16px;
+font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+background: linear-gradient(180deg, #fff7e6 0%, #ffe9c9 100%);
+color: #4a3220; text-align: center;
+}
+h1 { font-size: 26px; margin: 6px 0 2px;}
+.sub { font-size: 13px; color: #9a7b52; margin-bottom: 10px;}
+#hud {
+display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;
+font-size: 16px; font-weight: bold; margin-bottom: 8px;
+}
+#hud.box {
+background: #fff; border: 2px solid #f0c98a; border-radius: 12px;
+padding: 4px 12px; min-width: 96px;
+}
+#paperWrap {
+width: min(92vw, 520px); margin: 0 auto 4px;
+background: #fff; border: 2px solid #f0c98a; border-radius: 999px;
+height: 16px; overflow: hidden;
+}
+#paperBar {
+height: 100%; width: 100%;
+background: linear-gradient(90deg, #7ec8f7, #3f9be0);
+transition: width 0.15s;
+}
+#paperLabel { font-size: 12px; color: #9a7b52; margin-bottom: 8px;}
+#pond {
+position: relative;
+width: min(92vw, 520px); height: min(120vw, 420px);
+margin: 0 auto;
+background: radial-gradient(ellipse at 50% 40%, #aee3ff 0%, #6ec1f5 55%, #3f9be0 100%);
+border: 6px solid #d98e4a; border-radius: 24px;
+overflow: hidden; touch-action: none; cursor: none;
+box-shadow: inset 0 0 40px rgba(255,255,255,0.35);
+}
+.ripple {
+position: absolute; border: 2px solid rgba(255,255,255,0.5);
+border-radius: 50%; pointer-events: none;
+animation: rip 2.6s linear infinite;
+}
+@keyframes rip {
+0% { transform: scale(0.4); opacity: 0.8;}
+100% { transform: scale(1.6); opacity: 0;}
+}
+#bowl {
+position: absolute;
+width: 104px; height: 104px; border-radius: 50%;
+background: radial-gradient(ellipse at 50% 35%, rgba(230,248,255,0.95) 0%, rgba(160,215,250,0.85) 70%, rgba(120,190,240,0.85) 100%);
+border: 4px solid rgba(255,255,255,0.9);
+box-shadow: inset 0 -8px 14px rgba(70,140,200,0.35), 0 2px 6px rgba(0,60,110,0.25);
+z-index: 4; overflow: hidden;
+}
+#bowlLabel {
+position: absolute; bottom: 6px; left: 0; right: 0;
+font-size: 11px; font-weight: bold; color: #2b6ea8; text-align: center;
+pointer-events: none;
+}
+.bowlFish { position: absolute; line-height: 1; pointer-events: none;}
+.fish {
+position: absolute; pointer-events: none;
+line-height: 1; z-index: 2;
+will-change: left, top;
+}
+#poi {
+position: absolute; width: 84px; height: 84px;
+border-radius: 50%; pointer-events: none;
+transform: translate(-50%, -50%);
+display: none; z-index: 5;
+}
+#poiPaper {
+position: absolute; inset: 10px; border-radius: 50%;
+background: rgba(255,255,255,0.88);
+border: 2px solid rgba(255,255,255,0.95);
+box-shadow: inset 0 0 12px rgba(120,180,230,0.6);
+}
+#poiFrame {
+position: absolute; inset: 0; border-radius: 50%;
+border: 7px solid #e2543e;
+box-shadow: 0 3px 8px rgba(0,60,110,0.35);
+}
+#poiHandle {
+position: absolute; width: 12px; height: 58px;
+background: #e2543e; border-radius: 6px;
+left: 50%; top: 74px; transform: translateX(-50%) rotate(24deg);
+transform-origin: top center;
+}
+#splash {
+position: absolute; pointer-events: none; z-index: 6;
+font-size: 24px; display: none; transform: translate(-50%, -50%);
+}
+#msg {
+margin: 12px auto 4px; font-size: 16px; font-weight: bold; min-height: 24px;
+max-width: 520px;
+}
+#startBtn, #retryBtn {
+font-size: 18px; font-weight: bold; color: #fff;
+background: #e2543e; border: none; border-radius: 999px;
+padding: 12px 34px; cursor: pointer; margin-top: 6px;
+box-shadow: 0 3px 0 #b03a28;
+}
+#startBtn:active, #retryBtn:active { transform: translateY(2px); box-shadow: none;}
+#retryBtn { display: none;}
+.howto {
+max-width: 520px; margin: 14px auto 0; font-size: 13px; color: #7c6242;
+background: rgba(255,255,255,0.65); border-radius: 12px; padding: 10px 14px;
+text-align: left; line-height: 1.7;
+}
+</style>
+</head>
+<body>
+<h1>🎐 金魚すくい</h1>
+<div class="sub">すくって、ボウルに入れよう。ボウルはドラッグで動かせるよ。</div>
+
+<div id="hud">
+<div class="box">🐠 スコア <span id="score">0</span></div>
+<div class="box">⏱ 残り <span id="time">60</span>秒</div>
+<div class="box">🏆 ベスト <span id="best">0</span></div>
+</div>
+<div id="paperWrap"><div id="paperBar"></div></div>
+<div id="paperLabel">ポイの紙の丈夫さ</div>
+
+<div id="pond">
+<div id="bowl"><div id="bowlLabel">ボウル</div></div>
+<div id="poi">
+<div id="poiPaper"></div>
+<div id="poiFrame"></div>
+<div id="poiHandle"></div>
+</div>
+<div id="splash">💦</div>
+</div>
+
+<div id="msg">ポイを動かして金魚をすくい、ボウルまで運ぼう！</div>
+<button id="startBtn">スタート</button>
+<button id="retryBtn">もう一度あそぶ</button>
+
+<div class="howto">
+<br>
+・ポイを金魚に重ねるとすくえるよ。すくったら**ボウル**まで運んで入れてね。入れて初めて得点になるよ。<br>
+・**ボウルはドラッグで動かせる**よ。魚の近くに寄せておくと運ぶのが楽になるよ。<br>
+・🐟 **白い金魚**（細くて小さい）1点：軽くて紙にやさしい。<br>
+・🐠 **赤い金魚**（ふつう）2点：標準の重さ。<br>
+・🐡 **黒いデメキン**（大きい）5点：重くて暴れるから紙が傷みやすい。<br>
+<br>
+・バタバタする**尾ビレ側からすくうと紙が破れやすい**。**頭の側から**そっとすくうと安全。<br>
+・ポイの**真ん中より、端っこの方で持ち上げる**と紙への負担が小さいよ。<br>
+・**魚がポイに乗っている間、紙のゲージはどんどん減っていく**（重い魚ほど速い）。もたもたせず運ぼう。途中で紙が破れたら魚は逃げちゃう。<br>
+・制限時間は60秒。紙が破れるか、時間切れでおしまい。
+</div>
+
+<script>
+"use strict";
+(function () {
+var pond = document.getElementById("pond");
+var poi = document.getElementById("poi");
+var poiPaper = document.getElementById("poiPaper");
+var paperBar = document.getElementById("paperBar");
+var paperLabel = document.getElementById("paperLabel");
+var scoreEl = document.getElementById("score");
+var timeEl = document.getElementById("time");
+var bestEl = document.getElementById("best");
+var msgEl = document.getElementById("msg");
+var startBtn = document.getElementById("startBtn");
+var retryBtn = document.getElementById("retryBtn");
+var splash = document.getElementById("splash");
+var bowl = document.getElementById("bowl");
+
+var GAME_TIME = 60;
+var BOWL_R = 52;
+
+var FISH_TYPES = [
+{ key: "white", name: "白い金魚", emoji: "🐟", filter: "brightness(2.8) grayscale(1)", size: 27, thin: 0.72, points: 1, damage: 4, speed: 72, w: 42},
+{ key: "red", name: "赤い金魚", emoji: "🐠", filter: "saturate(1.5) hue-rotate(-12deg)", size: 38, thin: 1, points: 2, damage: 8, speed: 55, w: 40},
+{ key: "black", name: "黒いデメキン", emoji: "🐡", filter: "brightness(0.22) saturate(0.5)", size: 52, thin: 1, points: 5, damage: 15, speed: 38, w: 18}
+];
+
+var state = {
+playing: false,
+score: 0,
+best: 0,
+caughtCount: 0,
+paper: 100,
+timeLeft: GAME_TIME,
+fishes: [],
+bowlFishes: [],
+poiX: -100,
+poiY: -100,
+bowlX: 0,
+bowlY: 0,
+draggingBowl: false,
+lastTs: 0,
+timerId: null,
+rafId: null,
+carrying: null,
+carryDamage: 0,
+carryNotes: []
+};
+
+function pondRect() { return pond.getBoundingClientRect();}
+
+function bowlCenter() { return { x: state.bowlX, y: state.bowlY};}
+
+function placeBowl() {
+bowl.style.left = (state.bowlX - BOWL_R) + "px";
+bowl.style.top = (state.bowlY - BOWL_R) + "px";
+}
+
+function initBowlPos() {
+var rect = pondRect();
+state.bowlX = Math.max(BOWL_R + 8, rect.width - BOWL_R - 10);
+state.bowlY = BOWL_R + 10;
+placeBowl();
+}
+
+function clampBowl() {
+var rect = pondRect();
+state.bowlX = Math.min(Math.max(state.bowlX, BOWL_R + 2), rect.width - BOWL_R - 2);
+state.bowlY = Math.min(Math.max(state.bowlY, BOWL_R + 2), rect.height - BOWL_R - 2);
+}
+
+function pickType() {
+var total = 0, i, r;
+for (i = 0; i < FISH_TYPES.length; i++) total += FISH_TYPES[i].w;
+r = Math.random() * total;
+for (i = 0; i < FISH_TYPES.length; i++) {
+r -= FISH_TYPES[i].w;
+if (r <= 0) return FISH_TYPES[i];
+}
+return FISH_TYPES[0];
+}
+
+function makeFishEl(t, sizePx) {
+var el = document.createElement("div");
+el.className = "fish";
+el.style.fontSize = sizePx + "px";
+var span = document.createElement("span");
+span.textContent = t.emoji;
+span.style.filter = t.filter;
+span.style.display = "inline-block";
+el.appendChild(span);
+return el;
+}
+
+function spawnFish(edge) {
+var rect = pondRect();
+var t = pickType();
+var el = makeFishEl(t, t.size);
+var bc = bowlCenter();
+var fromLeft = Math.random() < 0.5;
+var f = {
+el: el,
+type: t,
+x: edge? (fromLeft? -50: rect.width + 50): 40 + Math.random() * (rect.width - 100),
+y: 50 + Math.random() * (rect.height - 110),
+dir: fromLeft? 1: -1,
+speed: t.speed * (0.75 + Math.random() * 0.5),
+phase: Math.random() * Math.PI * 2,
+wiggle: 6 + Math.random() * 6
+};
+if (!edge) {
+f.dir = Math.random() < 0.5? 1: -1;
+var dx0 = f.x - bc.x, dy0 = f.y - bc.y;
+if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < BOWL_R + 20) { f.x = rect.width * 0.3; f.y = rect.height * 0.6;}
+}
+pond.appendChild(el);
+state.fishes.push(f);
+return f;
+}
+
+function removeFish(f) {
+if (f.el.parentNode) f.el.parentNode.removeChild(f.el);
+var idx = state.fishes.indexOf(f);
+if (idx >= 0) state.fishes.splice(idx, 1);
+}
+
+function addRipples() {
+var rect = pondRect();
+for (var i = 0; i < 4; i++) {
+var r = document.createElement("div");
+r.className = "ripple";
+var s = 40 + Math.random() * 70;
+r.style.width = s + "px";
+r.style.height = s + "px";
+r.style.left = (Math.random() * (rect.width - s)) + "px";
+r.style.top = (Math.random() * (rect.height - s)) + "px";
+r.style.animationDelay = (Math.random() * 2) + "s";
+pond.appendChild(r);
+}
+}
+
+function updatePaperUI() {
+var p = Math.max(0, Math.round(state.paper));
+paperBar.style.width = p + "%";
+if (p <= 30) paperBar.style.background = "#e2543e";
+else if (p <= 60) paperBar.style.background = "#f2b04a";
+else paperBar.style.background = "linear-gradient(90deg, #7ec8f7, #3f9be0)";
+var note = p <= 30? " 🕳️ 穴が開きそう…": (p <= 60? " 紙が薄くなってきた": "");
+poiPaper.style.opacity = String(0.35 + (p / 100) * 0.6);
+paperLabel.textContent = "ポイの紙の丈夫さ " + p + "%" + note;
+}
+
+function showSplash(x, y, text) {
+splash.textContent = text;
+splash.style.left = x + "px";
+splash.style.top = y + "px";
+splash.style.display = "block";
+setTimeout(function () { splash.style.display = "none";}, 450);
+}
+
+function calcCatch(f) {
+var dx = state.poiX - f.x;
+var dy = state.poiY - f.y;
+var dist = Math.sqrt(dx * dx + dy * dy);
+var notes = [];
+var headSide = (f.dir > 0 && dx > 0) || (f.dir < 0 && dx < 0);
+var sideFactor = headSide? 0.6: 1.4;
+notes.push(headSide? "頭からすくえた！": "尾ビレ側から…バタバタして紙が傷みやすい");
+var posFactor;
+if (dist <= 14) { posFactor = 1.2; notes.push("真ん中で持ち上げたから負担が大きい");}
+else if (dist >= 27) { posFactor = 0.7; notes.push("端っこで持ち上げたから紙にやさしい");}
+else { posFactor = 1.0;}
+var dmg = Math.max(1, Math.round(f.type.damage * sideFactor * posFactor));
+return { damage: dmg, notes: notes, headSide: headSide};
+}
+
+// 魚がポイに乗っている間の、紙の減り方（重い魚ほど速い）
+function carryDrainRate(f) {
+return 3 + f.type.damage * 0.55;
+}
+
+function tryCatch() {
+if (state.carrying) return;
+for (var i = 0; i < state.fishes.length; i++) {
+var f = state.fishes[i];
+var dx = f.x - state.poiX;
+var dy = f.y - state.poiY;
+var dist = Math.sqrt(dx * dx + dy * dy);
+if (dist < 42) {
+var c = calcCatch(f);
+state.carrying = f;
+state.carryDamage = c.damage;
+state.carryNotes = c.notes;
+f.el.style.zIndex = "6";
+msgEl.textContent = f.type.name + "をすくった！ " + c.notes[0] + " 紙が減る前にボウルへ運ぼう";
+return;
+}
+}
+}
+
+function deposit() {
+var f = state.carrying;
+if (!f) return;
+state.carrying = null;
+state.paper -= state.carryDamage;
+state.score += f.type.points;
+state.caughtCount += 1;
+scoreEl.textContent = String(state.score);
+var bel = makeFishEl(f.type, 20);
+bel.className = "bowlFish";
+bel.style.left = (8 + Math.random() * 58) + "px";
+bel.style.top = (8 + Math.random() * 52) + "px";
+bel.style.transform = "scaleX(" + (Math.random() < 0.5? 1: -1) + ")";
+bowl.appendChild(bel);
+state.bowlFishes.push(bel);
+var bc = bowlCenter();
+showSplash(bc.x, bc.y, "💦 +" + f.type.points);
+msgEl.textContent = f.type.name + "、ボウルに入った！ +" + f.type.points + "点（紙 -" + state.carryDamage + "）：" + state.carryNotes.join("／");
+removeFish(f);
+spawnFish(true);
+updatePaperUI();
+if (state.paper <= 0) endGame("paper");
+}
+
+function escapeFish() {
+var f = state.carrying;
+if (!f) return;
+state.carrying = null;
+f.el.style.zIndex = "2";
+msgEl.textContent = "紙が破れて、" + f.type.name + "が逃げちゃった…";
+}
+
+function checkDeposit() {
+if (!state.carrying) return;
+var bc = bowlCenter();
+var dx = state.poiX - bc.x;
+var dy = state.poiY - bc.y;
+if (Math.sqrt(dx * dx + dy * dy) < BOWL_R - 4) deposit();
+}
+
+function loop(ts) {
+if (!state.playing) return;
+if (!state.lastTs) state.lastTs = ts;
+var dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+state.lastTs = ts;
+var rect = pondRect();
+var bc = bowlCenter();
+
+// 魚が乗っている間、ゲージがどんどん減る
+if (state.carrying) {
+state.paper -= carryDrainRate(state.carrying) * dt;
+updatePaperUI();
+if (state.paper <= 0) {
+state.paper = 0;
+escapeFish();
+endGame("paper");
+return;
+}
+}
+
+for (var i = state.fishes.length - 1; i >= 0; i--) {
+var f = state.fishes[i];
+if (f === state.carrying) {
+f.x = state.poiX;
+f.y = state.poiY - 4 + Math.sin(ts / 45) * 2.5;
+} else {
+f.x += f.dir * f.speed * dt;
+f.y += Math.sin(ts / 300 + f.phase) * f.wiggle * dt;
+if (f.y < 26) f.y = 26;
+if (f.y > rect.height - 26) f.y = rect.height - 26;
+var bdx = f.x - bc.x, bdy = f.y - bc.y;
+var bd = Math.sqrt(bdx * bdx + bdy * bdy);
+if (bd < BOWL_R + 16 && bd > 0.01) {
+f.x = bc.x + (bdx / bd) * (BOWL_R + 16);
+f.y = bc.y + (bdy / bd) * (BOWL_R + 16);
+}
+if ((f.dir > 0 && f.x > rect.width + 60) || (f.dir < 0 && f.x < -60)) {
+removeFish(f);
+spawnFish(true);
+continue;
+}
+}
+f.el.style.left = (f.x - f.type.size / 2) + "px";
+f.el.style.top = (f.y - f.type.size / 2) + "px";
+f.el.style.transform = "scaleX(" + (f.dir > 0? -1: 1) + ") scaleY(" + f.type.thin + ") rotate(" + Math.sin(ts / 200 + f.phase) * 6 + "deg)";
+}
+state.rafId = requestAnimationFrame(loop);
+}
+
+function pondPos(clientX, clientY) {
+var rect = pondRect();
+return { x: clientX - rect.left, y: clientY - rect.top};
+}
+
+function onDown(clientX, clientY) {
+var p = pondPos(clientX, clientY);
+var bc = bowlCenter();
+var dx = p.x - bc.x, dy = p.y - bc.y;
+if (Math.sqrt(dx * dx + dy * dy) < BOWL_R + 6) {
+state.draggingBowl = true;
+}
+}
+
+function onUp() { state.draggingBowl = false;}
+
+function onMove(clientX, clientY) {
+var p = pondPos(clientX, clientY);
+if (state.draggingBowl) {
+state.bowlX = p.x;
+state.bowlY = p.y;
+clampBowl();
+placeBowl();
+checkDeposit();
+return;
+}
+state.poiX = p.x;
+state.poiY = p.y;
+poi.style.left = p.x + "px";
+poi.style.top = p.y + "px";
+if (state.playing) {
+tryCatch();
+checkDeposit();
+}
+}
+
+pond.addEventListener("mousedown", function (e) { onDown(e.clientX, e.clientY);});
+pond.addEventListener("touchstart", function (e) {
+var t = e.touches[0];
+if (t) onDown(t.clientX, t.clientY);
+});
+window.addEventListener("mouseup", onUp);
+pond.addEventListener("touchend", onUp);
+pond.addEventListener("mousemove", function (e) { onMove(e.clientX, e.clientY);});
+pond.addEventListener("touchmove", function (e) {
+e.preventDefault();
+var t = e.touches[0];
+if (t) onMove(t.clientX, t.clientY);
+}, { passive: false});
+pond.addEventListener("mouseenter", function () { poi.style.display = "block";});
+pond.addEventListener("mouseleave", function () { poi.style.display = "none";});
+
+function startGame() {
+var i;
+for (i = state.fishes.length - 1; i >= 0; i--) removeFish(state.fishes[i]);
+for (i = 0; i < state.bowlFishes.length; i++) {
+if (state.bowlFishes[i].parentNode) state.bowlFishes[i].parentNode.removeChild(state.bowlFishes[i]);
+}
+state.bowlFishes = [];
+state.score = 0;
+state.caughtCount = 0;
+state.paper = 100;
+state.timeLeft = GAME_TIME;
+state.carrying = null;
+state.draggingBowl = false;
+state.playing = true;
+scoreEl.textContent = "0";
+timeEl.textContent = String(GAME_TIME);
+initBowlPos();
+updatePaperUI();
+msgEl.textContent = "頭の側から、ポイの端っこでそっとすくうのがコツだよ！";
+startBtn.style.display = "none";
+retryBtn.style.display = "none";
+poi.style.display = "block";
+for (i = 0; i < 6; i++) spawnFish(false);
+state.lastTs = 0;
+state.rafId = requestAnimationFrame(loop);
+state.timerId = setInterval(function () {
+state.timeLeft -= 1;
+timeEl.textContent = String(Math.max(0, state.timeLeft));
+if (state.timeLeft <= 0) endGame("time");
+}, 1000);
+}
+
+function endGame(reason) {
+if (!state.playing) return;
+state.playing = false;
+if (state.timerId) clearInterval(state.timerId);
+if (state.rafId) cancelAnimationFrame(state.rafId);
+if (state.carrying) { state.carrying.el.style.zIndex = "2"; state.carrying = null;}
+if (state.score > state.best) {
+state.best = state.score;
+bestEl.textContent = String(state.best);
+}
+msgEl.textContent = reason === "paper"
+? "紙が破れちゃった！ 結果は " + state.score + "点（ボウルに " + state.caughtCount + "匹）"
+: "時間切れ！ 結果は " + state.score + "点（ボウルに " + state.caughtCount + "匹）";
+retryBtn.style.display = "inline-block";
+}
+
+startBtn.addEventListener("click", startGame);
+retryBtn.addEventListener("click", startGame);
+
+initBowlPos();
+addRipples();
+updatePaperUI();
+
+window.__goldfish = {
+state: state,
+startGame: startGame,
+spawnFish: spawnFish,
+onMove: onMove,
+onDown: onDown,
+onUp: onUp,
+tryCatch: tryCatch,
+deposit: deposit,
+calcCatch: calcCatch,
+carryDrainRate: carryDrainRate,
+bowlCenter: bowlCenter,
+endGame: endGame,
+FISH_TYPES: FISH_TYPES
+};
+})();
+</script>
+</body>
+</html>
