@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ルーレット＆ダーツ</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+         background:linear-gradient(160deg,#fff7e6,#ffeef5 55%,#e8f4ff); color:#333; min-height:100vh; }
+  .wrap { max-width:480px; margin:0 auto; padding:14px 12px 30px; }
+  h1 { text-align:center; font-size:24px; margin:6px 0 2px; }
+  .sub { text-align:center; color:#888; font-size:13px; margin-bottom:12px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tab { flex:1; padding:12px; border:none; border-radius:14px; font-size:16px; font-weight:bold;
+         background:#fff; color:#999; box-shadow:0 2px 6px rgba(0,0,0,.08); cursor:pointer; }
+  .tab.active { background:#ff7aa2; color:#fff; }
+  .tab.active.dart { background:#4a90d9; }
+  .card { background:#fff; border-radius:18px; padding:14px; box-shadow:0 3px 10px rgba(0,0,0,.07); margin-bottom:12px; }
+
+  /* ステージ（ホイール＋ダーツの投げ場） */
+  #stage { position:relative; height:470px; overflow:hidden; touch-action:none; user-select:none; }
+  #stage.dartmode { background:linear-gradient(#eaf6ff,#fff); }
+  .wheel-wrap { position:absolute; left:50%; top:8px; transform:translateX(-50%); width:320px; height:320px; }
+  #wheel { width:320px; height:320px; display:block; }
+  .pointer { position:absolute; left:50%; top:-2px; transform:translateX(-50%); z-index:3;
+             width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent;
+             border-top:24px solid #ff4757; filter:drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+  .hub { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:2;
+         width:52px; height:52px; border-radius:50%; background:#fff; border:3px solid #ffd166;
+         display:flex; align-items:center; justify-content:center; font-size:24px;
+         box-shadow:0 2px 6px rgba(0,0,0,.15); }
+  #dart { position:absolute; z-index:5; font-size:38px; color:#e84118; line-height:1;
+          transform:translate(-50%,-50%) rotate(-90deg); filter:drop-shadow(0 3px 3px rgba(0,0,0,.3));
+          left:50%; top:calc(100% - 34px); pointer-events:none; }
+  #dart.stuck { color:#ff4757; }
+  .throw-line { position:absolute; left:0; right:0; bottom:64px; border-top:2px dashed #bcd8f5; z-index:0; }
+  .stage-hint { position:absolute; left:0; right:0; bottom:8px; text-align:center; font-size:13px; color:#7aa7d9; z-index:1; }
+
+  #result { text-align:center; min-height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #result .label { font-size:13px; color:#999; }
+  #result .value { font-size:30px; font-weight:bold; color:#ff5b8a; word-break:break-all; }
+  #result .value.dart-hit { color:#2f7fd0; }
+  #result.pop .value { animation:pop .45s ease; }
+  @keyframes pop { 0%{transform:scale(.4)} 60%{transform:scale(1.25)} 100%{transform:scale(1)} }
+  .msg { text-align:center; font-size:14px; color:#666; min-height:20px; margin-top:2px; }
+
+  .big-btn { display:block; width:100%; padding:16px; border:none; border-radius:16px; font-size:19px;
+             font-weight:bold; color:#fff; cursor:pointer; margin-top:10px; }
+  #spinBtn { background:linear-gradient(135deg,#ff7aa2,#ff5b8a); box-shadow:0 4px 0 #d63d6e; }
+  #spinBtn:active { transform:translateY(3px); box-shadow:0 1px 0 #d63d6e; }
+  #throwBtn { background:linear-gradient(135deg,#6db3f2,#2f7fd0); box-shadow:0 4px 0 #1f5fa3; }
+  #throwBtn:active { transform:translateY(3px); box-shadow:0 1px 0 #1f5fa3; }
+  .big-btn:disabled { opacity:.45; box-shadow:none; }
+
+  .preset-row { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  select { flex:1; padding:10px; border-radius:10px; border:2px solid #eee; font-size:15px; background:#fff; }
+  .count { font-size:13px; color:#999; white-space:nowrap; }
+  #itemList { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:6px 8px 6px 12px; border-radius:999px;
+          font-size:14px; font-weight:bold; color:#fff; }
+  .chip button { border:none; background:rgba(255,255,255,.35); color:#fff; width:20px; height:20px;
+                 border-radius:50%; font-size:12px; cursor:pointer; line-height:1; }
+  .add-row { display:flex; gap:8px; }
+  .add-row input { flex:1; padding:11px; border-radius:10px; border:2px solid #eee; font-size:15px; min-width:0; }
+  .add-row button, .mini-btn { padding:11px 14px; border:none; border-radius:10px; background:#ffd166;
+                 font-weight:bold; font-size:14px; cursor:pointer; color:#7a5b00; }
+  .mini-row { display:flex; gap:8px; margin-top:8px; }
+  .mini-btn { flex:1; background:#f1f1f1; color:#666; }
+  .note { font-size:12px; color:#aaa; margin-top:8px; line-height:1.5; }
+  #history { list-style:none; margin:0; padding:0; font-size:14px; }
+  #history li { padding:7px 4px; border-bottom:1px solid #f3f3f3; display:flex; justify-content:space-between; gap:8px; }
+  #history .t { color:#bbb; font-size:12px; white-space:nowrap; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎡 ルーレット＆ダーツ 🎯</h1>
+  <div class="sub">お題と項目は自分で決められるよ。ダーツはスワイプで投げよう！</div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabRoulette">🎡 ルーレット</button>
+    <button class="tab dart" id="tabDart">🎯 ダーツ</button>
+  </div>
+
+  <div class="card" id="stage">
+    <div class="wheel-wrap">
+      <canvas id="wheel" width="320" height="320"></canvas>
+      <div class="pointer"></div>
+      <div class="hub">⭐</div>
+    </div>
+    <div class="throw-line hidden" id="throwLine"></div>
+    <div id="dart" class="hidden">➤</div>
+    <div class="stage-hint hidden" id="stageHint">⬆ ここを下から上へスワイプして投げよう ⬆</div>
+  </div>
+
+  <div class="card">
+    <div id="result"><div class="label">結果は…</div><div class="value">？</div></div>
+    <div class="msg" id="msg">項目を決めたら、回してみよう！</div>
+    <button class="big-btn" id="spinBtn">🎡 ルーレットを回す</button>
+    <button class="big-btn hidden" id="throwBtn">🎯 ボタンで投げる（おためし用）</button>
+  </div>
+
+  <div class="card">
+    <div class="preset-row">
+      <select id="preset">
+        <option value="gohan">🍚 お題：ごはん決め</option>
+        <option value="toban">🧹 お題：当番決め</option>
+        <option value="study">📚 お題：勉強どれやる？</option>
+        <option value="fun">🎮 お題：お楽しみ</option>
+        <option value="custom">✏️ カスタム（自分で決める）</option>
+      </select>
+      <div class="count" id="countLabel"></div>
+    </div>
+    <div id="itemList"></div>
+    <div class="add-row">
+      <input id="newItem" type="text" placeholder="項目を追加（例：ラーメン）" maxlength="20">
+      <button id="addBtn">追加</button>
+    </div>
+    <div class="mini-row">
+      <button class="mini-btn" id="shuffleBtn">🔀 並びをシャッフル</button>
+      <button class="mini-btn" id="resetBtn">↩ プリセットに戻す</button>
+    </div>
+    <div class="note">・項目は2個〜12個まで。同じ項目を2つ入れると当たりやすくなるよ。<br>
+    ・項目の文字をタップすると、名前を変えられるよ（カスタムもこれで編集できるよ）。<br>
+    ・ダーツモードではホイールが目で追えないくらい速く回るよ。ダーツが刺さると、ルーレットみたいにゆっくり止まっていって、刺さった場所が分かるよ。</div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:bold;margin-bottom:6px;">📜 履歴</div>
+    <ul id="history"><li style="color:#bbb;">まだないよ</li></ul>
+  </div>
+</div>
+<script>
+"use strict";
+// ===== データ =====
+const PALETTE = ["#ff6b81","#ffa502","#2ed573","#1e90ff","#eccc68","#ff7f50",
+                 "#7bed9f","#70a1ff","#e84118","#a4b0be","#f368e0","#48dbfb"];
+const PRESETS = {
+  gohan: ["ラーメン","カレー","親子丼","豚丼","チャーハン","うどん"],
+  toban: ["掃除","買い出し","洗い物","ゴミ出し"],
+  study: ["英語","数学","歴史","プログラミング"],
+  fun:   ["ゲーム","アニメ","散歩","昼寝","筋トレ","読書"],
+  custom:["A","B","C","D"]
+};
+const LS_KEY = "roulette_items_v1";
+let items = loadItems();
+let presetName = localStorage.getItem("roulette_preset_v1") || "gohan";
+let mode = "roulette";           // "roulette" | "dart"
+let rotation = 0;                // ホイールの回転角（度、時計回り）
+let spinning = false;
+let throwing = false;
+let hitPauseUntil = 0;
+let decelActive = false;   // ダーツが刺さって減速中かどうか
+
+function loadItems(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+    if (Array.isArray(saved) && saved.length >= 2) return saved.slice(0,12);
+  }catch(e){}
+  return PRESETS.gohan.slice();
+}
+function saveItems(){
+  localStorage.setItem(LS_KEY, JSON.stringify(items));
+  localStorage.setItem("roulette_preset_v1", presetName);
+  if (presetName === "custom"){
+    localStorage.setItem("roulette_custom_v1", JSON.stringify(items));
+  }
+}
+
+// ===== ホイール描画 =====
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+// 高解像度ディスプレイ対応
+(function(){
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = 320 * dpr; canvas.height = 320 * dpr;
+  canvas.style.width = "320px"; canvas.style.height = "320px";
+  ctx.scale(dpr, dpr);
+})();
+
+function drawWheel(){
+  const cx = 160, cy = 160, R = 156;
+  const n = items.length, slice = 360 / n;
+  ctx.clearRect(0,0,320,320);
+  for (let i = 0; i < n; i++){
+    const start = (rotation + i * slice - 90) * Math.PI / 180;
+    const end   = (rotation + (i + 1) * slice - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, start, end);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE[i % PALETTE.length];
+    ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    // 文字（中心から外向きに、スライスの真ん中）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((start + end) / 2);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold " + (n > 8 ? 13 : 15) + "px sans-serif";
+    ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 3;
+    const label = items[i].length > 7 ? items[i].slice(0,7) + "…" : items[i];
+    ctx.fillText(label, R - 12, 5);
+    ctx.restore();
+  }
+}
+// 回転角とポインタ（真上）から当選インデックスを求める
+// 描画は -90度（真上）を 0 として slice を並べているので、真上は常に items[?] の境界計算が簡単になる
+function winnerAt(rot){
+  const n = items.length, slice = 360 / n;
+  const p = ((-rot) % 360 + 360) % 360;   // 真上ポインタが指す位置（ホイール座標）
+  return Math.floor(p / slice) % n;
+}
+
+// ===== 項目UI =====
+const itemListEl = document.getElementById("itemList");
+const countLabel = document.getElementById("countLabel");
+function renderItems(){
+  itemListEl.innerHTML = "";
+  items.forEach((name, i) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.style.background = PALETTE[i % PALETTE.length];
+    chip.innerHTML = "";
+    const label = document.createElement("span");
+    label.textContent = name;
+    label.style.cursor = "pointer";
+    label.title = "タップで名前を変更";
+    label.onclick = () => {
+      const v = prompt("項目名を変更", name);
+      if (v === null) return;
+      const nv = v.trim().slice(0, 20);
+      if (!nv){ setMsg("名前が空だよ"); return; }
+      items[i] = nv; presetName = "custom";
+      saveItems(); renderItems(); drawWheel();
+      setMsg("「" + nv + "」に変えたよ");
+    };
+    chip.appendChild(label);
+    const del = document.createElement("button");
+    del.textContent = "×"; del.title = "削除";
+    del.onclick = () => {
+      if (items.length <= 2){ setMsg("項目は2個以上必要だよ"); return; }
+      items.splice(i, 1); presetName = "custom";
+      saveItems(); renderItems(); drawWheel();
+    };
+    chip.appendChild(del);
+    itemListEl.appendChild(chip);
+  });
+  countLabel.textContent = "今は" + items.length + "個";
+  document.getElementById("preset").value = presetName;
+}
+document.getElementById("addBtn").onclick = addItem;
+document.getElementById("newItem").addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
+function addItem(){
+  const input = document.getElementById("newItem");
+  const v = input.value.trim();
+  if (!v) return;
+  if (items.length >= 12){ setMsg("項目は12個までだよ"); return; }
+  items.push(v); presetName = "custom";
+  input.value = ""; saveItems(); renderItems(); drawWheel();
+  setMsg("「" + v + "」を追加したよ");
+}
+document.getElementById("preset").onchange = e => {
+  presetName = e.target.value;
+  if (presetName === "custom"){
+    try{
+      const saved = JSON.parse(localStorage.getItem("roulette_custom_v1") || "null");
+      if (Array.isArray(saved) && saved.length >= 2) items = saved.slice(0, 12);
+      // 保存済みカスタムがなければ、今の項目をそのままカスタムとして使う（A・Bに化けない）
+    }catch(err){}
+    saveItems(); renderItems(); drawWheel();
+    setMsg("カスタムだよ。項目の文字をタップすると名前を変えられるよ");
+    return;
+  }
+  items = PRESETS[presetName].slice();
+  saveItems(); renderItems(); drawWheel();
+  setMsg("お題を変えたよ");
+};
+document.getElementById("shuffleBtn").onclick = () => {
+  for (let i = items.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  saveItems(); renderItems(); drawWheel(); setMsg("並びをシャッフルしたよ");
+};
+document.getElementById("resetBtn").onclick = () => {
+  items = PRESETS[presetName].slice();
+  saveItems(); renderItems(); drawWheel(); setMsg("プリセットに戻したよ");
+};
+
+// ===== 結果・履歴 =====
+const resultEl = document.getElementById("result");
+const msgEl = document.getElementById("msg");
+const historyEl = document.getElementById("history");
+let history = [];
+function setMsg(t){ msgEl.textContent = t; }
+function showResult(name, isDart){
+  resultEl.querySelector(".value").textContent = name;
+  resultEl.querySelector(".value").className = "value" + (isDart ? " dart-hit" : "");
+  resultEl.classList.remove("pop"); void resultEl.offsetWidth; resultEl.classList.add("pop");
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2,"0"), mm = String(now.getMinutes()).padStart(2,"0");
+  history.unshift({ name, isDart, time: hh + ":" + mm });
+  history = history.slice(0, 10);
+  historyEl.innerHTML = "";
+  history.forEach(h => {
+    const li = document.createElement("li");
+    const left = document.createElement("span");
+    left.textContent = (h.isDart ? "🎯 " : "🎡 ") + h.name;
+    const right = document.createElement("span");
+    right.className = "t"; right.textContent = h.time;
+    li.appendChild(left); li.appendChild(right);
+    historyEl.appendChild(li);
+  });
+}
+</script>
+<script>
+"use strict";
+// ===== ルーレットモード：スピン =====
+const spinBtn = document.getElementById("spinBtn");
+spinBtn.onclick = () => {
+  if (spinning || throwing) return;
+  if (items.length < 2){ setMsg("項目は2個以上必要だよ"); return; }
+  spinning = true; spinBtn.disabled = true;
+  setMsg("回ってるよ…！");
+  const startRot = rotation;
+  const total = 360 * 5 + Math.random() * 360;   // 5周＋ランダム
+  const dur = 4200, t0 = performance.now();
+  (function anim(now){
+    const t = Math.min((now - t0) / dur, 1);
+    const ease = 1 - Math.pow(1 - t, 4);          // easeOutQuart
+    rotation = startRot + total * ease;
+    drawWheel();
+    if (t < 1) requestAnimationFrame(anim);
+    else {
+      rotation = rotation % 360;
+      spinning = false; spinBtn.disabled = false;
+      const name = items[winnerAt(rotation)];
+      showResult(name, false);
+      setMsg("決まった！「" + name + "」だよ");
+    }
+  })(t0);
+};
+
+// ===== モード切替 =====
+const stage = document.getElementById("stage");
+const dartEl = document.getElementById("dart");
+const throwBtn = document.getElementById("throwBtn");
+function setMode(m){
+  mode = m;
+  document.getElementById("tabRoulette").classList.toggle("active", m === "roulette");
+  document.getElementById("tabDart").classList.toggle("active", m === "dart");
+  spinBtn.classList.toggle("hidden", m !== "roulette");
+  throwBtn.classList.toggle("hidden", m !== "dart");
+  dartEl.classList.toggle("hidden", m !== "dart");
+  document.getElementById("throwLine").classList.toggle("hidden", m !== "dart");
+  document.getElementById("stageHint").classList.toggle("hidden", m !== "dart");
+  stage.classList.toggle("dartmode", m === "dart");
+  resetDart();
+  setMsg(m === "dart" ? "ホイールが目で追えないくらい速く回ってるよ！ダーツが刺さると、ルーレットみたいにゆっくり止まって、刺さった場所が分かるよ"
+                      : "項目を決めたら、回してみよう！");
+}
+document.getElementById("tabRoulette").onclick = () => setMode("roulette");
+document.getElementById("tabDart").onclick = () => setMode("dart");
+
+// ダーツモード中はホイールがゆっくり回る
+let lastIdle = performance.now();
+(function idleLoop(now){
+  const dt = Math.min((now - lastIdle) / 1000, 0.05); lastIdle = now;
+  if (mode === "dart" && !spinning && !decelActive && now > hitPauseUntil){
+    rotation = (rotation + 900 * dt) % 360;   // ルーレット並み、目で追えない速さ（2.5回転/秒）。ダーツ飛行中も回り続ける
+    drawWheel();
+  }
+  requestAnimationFrame(idleLoop);
+})(lastIdle);
+
+// ===== ダーツモード：スワイプで投げる（ポケGO風） =====
+function resetDart(){
+  dartEl.style.left = "50%";
+  dartEl.style.top = "calc(100% - 34px)";
+  dartEl.style.transform = "translate(-50%,-50%) rotate(-90deg) scale(1)";
+  dartEl.style.opacity = "1";
+  dartEl.classList.remove("stuck");
+}
+function stagePos(clientX, clientY){
+  const r = stage.getBoundingClientRect();
+  return { x: clientX - r.left, y: clientY - r.top, w: r.width, h: r.height };
+}
+// ホイールの中心と半径（ステージ座標）
+function wheelGeom(){
+  const r = stage.getBoundingClientRect();
+  return { cx: r.width / 2, cy: 8 + 160, R: 156 };
+}
+
+let swipe = null;
+stage.addEventListener("pointerdown", e => {
+  if (mode !== "dart" || throwing || spinning) return;
+  swipe = { x0: e.clientX, y0: e.clientY, t0: performance.now(), mx: e.clientX, my: e.clientY };
+});
+stage.addEventListener("pointermove", e => {
+  if (swipe){ swipe.mx = e.clientX; swipe.my = e.clientY; }
+});
+stage.addEventListener("pointerup", e => {
+  if (mode !== "dart" || !swipe) return;
+  const s = swipe; swipe = null;
+  if (throwing) return;
+  const dt = Math.max(performance.now() - s.t0, 1);
+  const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
+  if (dy > -60){ setMsg("もっと上に向かってスワイプしてね"); return; }
+  const vx = dx / dt * 1000;    // px/秒
+  const vy = dy / dt * 1000;
+  if (vy > -350){ setMsg("弱いよ〜、もっと勢いよくフリック！"); return; }
+  // カーブ：途中の点が直線からどれだけ横にずれたか（ポケGOのカーブボール風）
+  const midDev = (s.mx - (s.x0 + e.clientX) / 2);
+  const start = stagePos(s.x0, s.y0);
+  throwDart(start.x, vx, vy, midDev);
+});
+stage.addEventListener("pointercancel", () => { swipe = null; });
+
+// ボタンで投げる（PC・マウス用のおためし）
+throwBtn.onclick = () => {
+  if (throwing || spinning) return;
+  const r = stage.getBoundingClientRect();
+  throwDart(r.width / 2 + (Math.random() * 60 - 30), (Math.random() * 240 - 120), -980, Math.random() * 40 - 20);
+};
+
+function throwDart(startX, vx, vy, curve){
+  throwing = true; throwBtn.disabled = true;
+  dartEl.classList.remove("stuck");
+  let stuck = false;
+  const g = wheelGeom();
+  const r = stage.getBoundingClientRect();
+  const startY = r.height - 34;
+  const sx = Math.min(Math.max(startX, 20), r.width - 20);
+  // 勢い（|vy|）を着弾の高さに変換する。速いほど上へ行くが、上限で頭打ちになるので
+  // 「そこそこのフリックならだいたい当たる」手触りにしている（弱すぎると届かない）。
+  const speed = Math.abs(vy);
+  const dispY = -80 - 350 * (1 - Math.exp(-Math.max(speed - 350, 0) / 700));
+  // 横の勢いは tanh で圧縮（真っ直ぐ投げれば中心、斜めだと横にずれる）。カーブも少し効く。
+  const dispX = 170 * Math.tanh(vx / 600) + Math.max(-70, Math.min(70, (curve || 0) * 0.9));
+  const landX = sx + dispX;
+  const landY = startY + dispY;
+  const flightMs = 460;
+  const t0 = performance.now();
+  setMsg("ダーツ、飛んだ！");
+  (function fly(now){
+    const t = Math.min((now - t0) / flightMs, 1);
+    const ease = 1 - Math.pow(1 - t, 2);
+    const x = sx + (landX - sx) * ease;
+    // 放物線っぽく、少しだけ山なりに飛ばす
+    const y = startY + (landY - startY) * ease - Math.sin(t * Math.PI) * 18;
+    const scale = 1 - 0.42 * t;        // 遠くへ行くほど小さく
+    const ang = -90 + Math.max(-55, Math.min(55, vx / 22)) * (1 - t * 0.5);
+    dartEl.style.left = x + "px";
+    dartEl.style.top = y + "px";
+    dartEl.style.transform = "translate(-50%,-50%) rotate(" + ang + "deg) scale(" + scale + ")";
+    if (t < 1){ requestAnimationFrame(fly); return; }
+    const xF = landX, yF = landY;
+    // ===== 着弾判定 =====
+    const dxw = xF - g.cx, dyw = yF - g.cy;
+    const dist = Math.hypot(dxw, dyw);
+    if (dist <= g.R){
+      // 当たった場所の角度（真上=-90を0としたホイール座標へ変換）
+      let angDeg = Math.atan2(dyw, dxw) * 180 / Math.PI;     // 東が0、時計回り+
+      let p = ((angDeg + 90 - rotation) % 360 + 360) % 360;
+      const idx = Math.floor(p / (360 / items.length)) % items.length;
+      const name = items[idx];
+      stuck = true;
+      decelActive = true;
+      dartEl.classList.add("stuck");
+      setMsg("刺さった！ゆっくり止まるよ…");
+      // ルーレットみたいに、刺さった瞬間からゆっくり減速して止まる。
+      // ダーツはホイールに刺さったまま一緒に回るので、刺さった場所（項目）は変わらない。
+      let offX = dxw, offY = dyw;
+      let spun = 0;
+      const v0 = 900;               // 刺さる直前の速さ（度/秒）
+      const T = 2800;               // 止まるまでの時間（ms）
+      const d0 = performance.now();
+      let dLast = d0;
+      (function decel(now){
+        const dt = Math.min((now - dLast) / 1000, 0.05); dLast = now;
+        const t = Math.min((now - d0) / T, 1);
+        const vel = v0 * Math.pow(1 - t, 2);    // だんだんゆっくり
+        const delta = vel * dt;
+        rotation = (rotation + delta) % 360;
+        spun += delta;
+        const rad = delta * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+        const nx = offX * cos - offY * sin, ny = offX * sin + offY * cos;
+        offX = nx; offY = ny;
+        dartEl.style.left = (g.cx + offX) + "px";
+        dartEl.style.top = (g.cy + offY) + "px";
+        dartEl.style.transform = "translate(-50%,-50%) rotate(" + (-90 + spun) + "deg) scale(0.58)";
+        drawWheel();
+        if (t < 1){ requestAnimationFrame(decel); return; }
+        showResult(name, true);
+        setMsg("止まった！刺さったのは「" + name + "」だよ🎯");
+        decelActive = false;
+        hitPauseUntil = performance.now() + 2200;
+        setTimeout(() => { resetDart(); throwing = false; throwBtn.disabled = false; }, 2200);
+      })(d0);
+    } else {
+      dartEl.style.opacity = "0.25";
+      let hint = "はずれた…もう一回！";
+      if (yF > g.cy + g.R) hint = "届かなかった…もっと強くフリックしてみて";
+      else if (yF < g.cy - g.R) hint = "飛びすぎた…少し弱めがコツだよ";
+      else if (Math.abs(dxw) > g.R) hint = "横にはずれた…真上めがけて投げてみて";
+      setMsg(hint);
+      setTimeout(resetDart, 700);
+    }
+    if (!stuck){ throwing = false; throwBtn.disabled = false; }
+  })(t0);
+}
+
+// ===== 初期化 =====
+renderItems();
+drawWheel();
+</script>
+</body>
+</html>
