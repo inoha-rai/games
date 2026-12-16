@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ミニピンボール</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0;}
+body {
+font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+background: #141428;
+color: #fff;
+display: flex;
+flex-direction: column;
+align-items: center;
+min-height: 100vh;
+padding: 10px;
+-webkit-user-select: none;
+user-select: none;
+}
+h1 { font-size: 22px; margin: 4px 0 8px; letter-spacing: 2px;}
+h1.pin { color: #ffd94d;}
+#hud {
+display: flex;
+gap: 14px;
+width: 100%;
+max-width: 400px;
+justify-content: space-between;
+background: #23234a;
+border: 2px solid #4a4a8a;
+border-radius: 10px;
+padding: 6px 12px;
+margin-bottom: 8px;
+font-size: 15px;
+}
+#hud b { color: #ffd94d; font-size: 17px;}
+#stageWrap {
+position: relative;
+width: 100%;
+max-width: 400px;
+}
+canvas {
+display: block;
+width: 100%;
+height: auto;
+background: #1b1b3a;
+border: 3px solid #4a4a8a;
+border-radius: 12px;
+touch-action: none;
+}
+.screen {
+position: absolute;
+inset: 0;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+background: rgba(10, 10, 30, 0.82);
+border-radius: 12px;
+text-align: center;
+padding: 16px;
+z-index: 5;
+}
+.screen.hidden { display: none;}
+.screen h2 { font-size: 30px; margin-bottom: 10px; color: #ffd94d; letter-spacing: 2px;}
+.screen p { font-size: 14px; line-height: 1.7; margin-bottom: 14px; color: #ddd;}
+.bigbtn {
+font-size: 19px;
+font-weight: bold;
+padding: 12px 34px;
+border: none;
+border-radius: 999px;
+background: #ffcf3f;
+color: #442b00;
+cursor: pointer;
+box-shadow: 0 4px 0 #b98a00;
+}
+.bigbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b98a00;}
+#finalScore { font-size: 22px; color: #fff; margin-bottom: 6px;}
+#finalScore b { color: #ffd94d; font-size: 30px;}
+#newRecord { color: #ff8ac2; font-weight: bold; margin-bottom: 10px; min-height: 20px;}
+#controls {
+display: flex;
+align-items: center;
+gap: 10px;
+width: 100%;
+max-width: 400px;
+margin-top: 10px;
+}
+#powerWrap {
+flex: 1;
+height: 18px;
+background: #23234a;
+border: 2px solid #4a4a8a;
+border-radius: 9px;
+overflow: hidden;
+}
+#powerBar {
+height: 100%;
+width: 0%;
+background: linear-gradient(90deg, #57d977, #ffd94d, #ff5a5a);
+}
+#launchBtn {
+font-size: 17px;
+font-weight: bold;
+padding: 12px 22px;
+border: none;
+border-radius: 12px;
+background: #ff5a7a;
+color: #fff;
+cursor: pointer;
+box-shadow: 0 4px 0 #b02a47;
+touch-action: none;
+}
+#launchBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b02a47;}
+#howto {
+max-width: 400px;
+font-size: 12.5px;
+color: #aab;
+line-height: 1.7;
+margin-top: 10px;
+text-align: center;
+}
+</style>
+</head>
+<body>
+<h1>🕹️ ミニ<span class="pin">ピンボール</span></h1>
+
+<div id="hud">
+<div>スコア <b id="scoreVal">0</b></div>
+<div>ボール <b id="ballsVal">●●●</b></div>
+<div>ベスト <b id="bestVal">0</b></div>
+</div>
+
+<div id="stageWrap">
+<canvas id="board" width="400" height="640"></canvas>
+
+<div class="screen" id="titleScreen">
+<h2>ミニピンボール</h2>
+<p>フリッパーではじいてボールを落とさないようにしよう！<br>
+バンパー +100点（真ん中は +200点）、小ターゲット +600点、中央バー +400点。青いスリングは跳ね返すだけの障害物だよ。<br>
+上のA・B・Cランプを全部点けるとボーナス +2000点！</p>
+<button class="bigbtn" id="startBtn">▶ スタート</button>
+</div>
+
+<div class="screen hidden" id="overScreen">
+<h2>ゲームオーバー</h2>
+<div id="finalScore">スコア <b>0</b></div>
+<div id="newRecord"></div>
+<button class="bigbtn" id="restartBtn">🔁 もう一度あそぶ</button>
+</div>
+</div>
+
+<div id="controls">
+<div id="powerWrap"><div id="powerBar"></div></div>
+<button id="launchBtn">発射（長押し）</button>
+</div>
+
+<p id="howto">
+発射ボタンを長押しして離すとボール発射（PCは ↓ / スペース長押しでもOK）。<br>
+フリッパー：画面の左半分タップ＝左、右半分タップ＝右（PCは ← / → キー、Z / M キー）。ボールは3球まで。
+</p>
+
+<script>
+"use strict";
+(function () {
+// ===== 定数 =====
+var W = 400, H = 640;
+var BALL_R = 8;
+var GRAVITY = 1120; // 落ちる速さを少しゆるめて、長く遊べるように // px/s^2
+var STEP = 1 / 240; // 固定タイムステップ
+var LANE_X = 383; // 発射レーン中心
+var BALL_HOME_Y = 620; // プランジャー上のボール位置
+
+// ===== 盤面の部品 =====
+// 壁セグメント [x1,y1,x2,y2]
+var walls = [];
+function addWall(x1, y1, x2, y2) { walls.push([x1, y1, x2, y2]);}
+// 上部のアーチ（中心 207,210 半径 193 をセグメントで近似）
+// 上部のアーチは真円（中心 207,210 半径 193）として衝突判定する（セグメント近似だと継ぎ目で挟まるため）
+var ARC = { cx: 207, cy: 210, r: 193 };
+addWall(14, 210, 14, 470); // 左壁
+addWall(398, 182, 398, 640); // レーン右壁
+addWall(368, 158, 368, 545); // レーン仕切り（上端はアーチとの通路を確保するため低め）
+addWall(368, 632, 398, 632); // レーン底（プランジャー台）
+addWall(14, 470, 118, 585); // 左ガイド（フリッパー付け根まで伸ばし、脇のすり抜けを防ぐ）
+addWall(368, 470, 282, 585); // 右ガイド（同上）
+
+// バンパー（丸）左右は100点、中央は200点
+var bumpers = [
+{ x: 105, y: 215, r: 25, flash: 0, pts: 100, color: "#ff5a7a", flashColor: "#ffe97a"},
+{ x: 200, y: 165, r: 25, flash: 0, pts: 200, color: "#ff8ac2", flashColor: "#ffc7e3"},
+{ x: 295, y: 225, r: 25, flash: 0, pts: 100, color: "#ff5a7a", flashColor: "#ffe97a"},
+{ x: 130, y: 300, r: 21, flash: 0, pts: 150, color: "#57c7d9", flashColor: "#d9fbff"},
+{ x: 270, y: 300, r: 21, flash: 0, pts: 150, color: "#57c7d9", flashColor: "#d9fbff"}
+];
+// ロールオーバーランプ A・B・C
+var lanes = [
+{ x: 90, y: 112, r: 17, label: "A", lit: false, wasIn: false},
+{ x: 175, y: 96, r: 17, label: "B", lit: false, wasIn: false},
+{ x: 260, y: 112, r: 17, label: "C", lit: false, wasIn: false}
+];
+// 小ターゲット（丸・下半分左右）+600
+var targets = [
+{ x: 72, y: 335, r: 16, flash: 0},
+{ x: 328, y: 335, r: 16, flash: 0},
+{ x: 200, y: 440, r: 15, flash: 0}
+];
+// 小さなピン（ペグ）: あちこちに当たって跳ねる。1回50点
+var pegs = [
+{ x: 55, y: 150, r: 7, flash: 0}, { x: 345, y: 150, r: 7, flash: 0},
+{ x: 155, y: 245, r: 7, flash: 0}, { x: 245, y: 245, r: 7, flash: 0},
+{ x: 45, y: 260, r: 7, flash: 0}, { x: 355, y: 260, r: 7, flash: 0},
+{ x: 200, y: 320, r: 7, flash: 0},
+{ x: 105, y: 395, r: 7, flash: 0}, { x: 295, y: 395, r: 7, flash: 0},
+{ x: 60, y: 420, r: 7, flash: 0}, { x: 340, y: 420, r: 7, flash: 0},
+{ x: 150, y: 470, r: 7, flash: 0}, { x: 250, y: 470, r: 7, flash: 0},
+{ x: 200, y: 540, r: 8, flash: 0}
+];
+// スリングショット（斜めの障害物・フリッパー上部左右）当たると跳ね返すだけの障害物で得点なし（長さは従来の約75%に縮小、中心は維持）
+var slings = [
+{ x1: 76, y1: 457, x2: 133, y2: 511, flash: 0},
+{ x1: 324, y1: 457, x2: 268, y2: 511, flash: 0}
+];
+// 中央の横棒ターゲット +400（キック付きなのでボールが上に静止しない）
+var bar = { x1: 160, y1: 380, x2: 240, y2: 380, flash: 0};
+// フリッパー
+var FLIP_LEN = 64; // 少し長くして、真ん中から落ちにくく
+var REST_ANG = 0.56; // 静止角（下向き約32°）
+var UP_ANG = -0.48; // 打ち上げ角
+var flippers = [
+{ px: 118, py: 585, side: 1, ang: REST_ANG, pressed: false, angVel: 0},
+{ px: 282, py: 585, side: -1, angR: REST_ANG, pressed: false, angVel: 0}
+];
+
+// ===== ゲーム状態（1つのオブジェクトに集約） =====
+var game = {
+state: "title", // title | playing | over
+score: 0,
+best: 0,
+ballsLeft: 3,
+ball: { x: LANE_X, y: BALL_HOME_Y, vx: 0, vy: 0, live: false},
+charging: false,
+power: 0,
+powerDir: 1,
+lastBonusAt: 0
+};
+try {
+game.best = parseInt(localStorage.getItem("pinball_best") || "0", 10) || 0;
+} catch (e) { game.best = 0;}
+window.pinballGame = game;
+
+// ===== DOM =====
+var canvas = document.getElementById("board");
+var ctx = null;
+try { ctx = canvas.getContext("2d");} catch (e) { ctx = null;}
+var scoreVal = document.getElementById("scoreVal");
+var ballsVal = document.getElementById("ballsVal");
+var bestVal = document.getElementById("bestVal");
+var powerBar = document.getElementById("powerBar");
+var titleScreen = document.getElementById("titleScreen");
+var overScreen = document.getElementById("overScreen");
+var finalScore = document.getElementById("finalScore");
+var newRecord = document.getElementById("newRecord");
+
+function syncHud() {
+scoreVal.textContent = String(game.score);
+bestVal.textContent = String(game.best);
+var s = "";
+for (var i = 0; i < game.ballsLeft; i++) s += "●";
+ballsVal.textContent = s || "―";
+powerBar.style.width = Math.round(game.power * 100) + "%";
+}
+
+// ===== 効果音（失敗しても無視） =====
+var audioCtx = null;
+function beep(freq, dur) {
+try {
+if (!audioCtx) {
+var AC = window.AudioContext || window.webkitAudioContext;
+if (!AC) return;
+audioCtx = new AC();
+}
+if (audioCtx.state === "suspended") audioCtx.resume();
+var osc = audioCtx.createOscillator();
+var gain = audioCtx.createGain();
+osc.frequency.value = freq;
+gain.gain.value = 0.08;
+osc.connect(gain); gain.connect(audioCtx.destination);
+osc.start();
+gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+osc.stop(audioCtx.currentTime + dur);
+} catch (e) { /* 音が出なくても続行 */}
+}
+
+// ===== ゲーム進行 =====
+function resetBall() {
+game.ball.x = LANE_X; game.ball.y = BALL_HOME_Y;
+game.ball.vx = 0; game.ball.vy = 0;
+game.ball.live = false;
+game.charging = false; game.power = 0; game.powerDir = 1;
+}
+function startGame() {
+game.score = 0;
+game.ballsLeft = 3;
+for (var i = 0; i < lanes.length; i++) lanes[i].lit = false;
+resetBall();
+game.state = "playing";
+titleScreen.classList.add("hidden");
+overScreen.classList.add("hidden");
+syncHud();
+}
+function endGame() {
+game.state = "over";
+var isRecord = game.score > game.best;
+if (isRecord) {
+game.best = game.score;
+try { localStorage.setItem("pinball_best", String(game.best));} catch (e) {}
+}
+finalScore.innerHTML = "スコア <b>" + game.score + "</b>";
+newRecord.textContent = isRecord && game.score > 0? "🎉 ベスト記録更新！": "";
+overScreen.classList.remove("hidden");
+syncHud();
+}
+function drainBall() {
+game.ballsLeft -= 1;
+beep(160, 0.25);
+if (game.ballsLeft <= 0) {
+game.ballsLeft = 0;
+syncHud();
+endGame();
+} else {
+resetBall();
+syncHud();
+}
+}
+function addScore(n) {
+game.score += n;
+syncHud();
+}
+
+// ===== 物理 =====
+function collideSegment(b, x1, y1, x2, y2, rest) {
+var dx = x2 - x1, dy = y2 - y1;
+var len2 = dx * dx + dy * dy;
+var t = len2 > 0? ((b.x - x1) * dx + (b.y - y1) * dy) / len2: 0;
+if (t < 0) t = 0; if (t > 1) t = 1;
+var cx = x1 + dx * t, cy = y1 + dy * t;
+var ox = b.x - cx, oy = b.y - cy;
+var dist = Math.sqrt(ox * ox + oy * oy);
+if (dist >= BALL_R || dist === 0) return false;
+var nx = ox / dist, ny = oy / dist;
+b.x = cx + nx * BALL_R;
+b.y = cy + ny * BALL_R;
+var vn = b.vx * nx + b.vy * ny;
+if (vn < 0) {
+b.vx -= (1 + rest) * vn * nx;
+b.vy -= (1 + rest) * vn * ny;
+}
+return true;
+}
+function collideSegmentKick(b, x1, y1, x2, y2, rest, minSp) {
+// セグメントに当てて、最低速度を保証して跳ね返す（ターゲットの上でボールが静止しないように）
+var dx = x2 - x1, dy = y2 - y1;
+var len2 = dx * dx + dy * dy;
+var t = len2 > 0? ((b.x - x1) * dx + (b.y - y1) * dy) / len2: 0;
+if (t < 0) t = 0; if (t > 1) t = 1;
+var cx = x1 + dx * t, cy = y1 + dy * t;
+var ox = b.x - cx, oy = b.y - cy;
+var dist = Math.sqrt(ox * ox + oy * oy);
+if (dist >= BALL_R || dist === 0) return false;
+var nx = ox / dist, ny = oy / dist;
+b.x = cx + nx * BALL_R;
+b.y = cy + ny * BALL_R;
+var vn = b.vx * nx + b.vy * ny;
+if (vn < 0) {
+b.vx -= (1 + rest) * vn * nx;
+b.vy -= (1 + rest) * vn * ny;
+}
+var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+if (sp < minSp) { b.vx += nx * (minSp - sp); b.vy += ny * (minSp - sp);}
+return true;
+}
+function collideCircle(b, c, rest, kick) {
+var ox = b.x - c.x, oy = b.y - c.y;
+var rr = BALL_R + c.r;
+var dist = Math.sqrt(ox * ox + oy * oy);
+if (dist >= rr || dist === 0) return false;
+var nx = ox / dist, ny = oy / dist;
+b.x = c.x + nx * rr;
+b.y = c.y + ny * rr;
+var vn = b.vx * nx + b.vy * ny;
+if (vn < 0) {
+b.vx -= (1 + rest) * vn * nx;
+b.vy -= (1 + rest) * vn * ny;
+}
+if (kick) {
+var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+var minSp = 520;
+if (sp < minSp) { b.vx += nx * (minSp - sp); b.vy += ny * (minSp - sp);}
+}
+return true;
+}
+function collideArc(b) {
+// 上部アーチ（真円）の内側にボールを保つ
+if (b.y >= ARC.cy + 2) return;
+var dx = b.x - ARC.cx, dy = b.y - ARC.cy;
+var dist = Math.sqrt(dx * dx + dy * dy);
+var maxD = ARC.r - BALL_R;
+if (dist <= maxD || dist === 0) return;
+var nx = dx / dist, ny = dy / dist;
+b.x = ARC.cx + nx * maxD;
+b.y = ARC.cy + ny * maxD;
+var vn = b.vx * nx + b.vy * ny;
+if (vn > 0) {
+b.vx -= 1.35 * vn * nx;
+b.vy -= 1.35 * vn * ny;
+}
+}
+// フリッパーの現在の線分を返す。右フリッパーは angR（左と対称の生角度）で保持する
+function flipperSeg(f) {
+if (f.side === 1) {
+return [f.px, f.py, f.px + Math.cos(f.ang) * FLIP_LEN, f.py + Math.sin(f.ang) * FLIP_LEN];
+}
+return [f.px, f.py, f.px - Math.cos(f.angR) * FLIP_LEN, f.py + Math.sin(f.angR) * FLIP_LEN];
+}
+
+function stepPhysics(dt) {
+var b = game.ball;
+// フリッパーの角度更新
+for (var i = 0; i < flippers.length; i++) {
+var f = flippers[i];
+var cur = (f.side === 1)? f.ang: f.angR;
+var tgt = f.pressed? UP_ANG: REST_ANG;
+var speed = 26; // rad/s
+var prev = cur;
+if (cur < tgt) cur = Math.min(tgt, cur + speed * dt);
+else if (cur > tgt) cur = Math.max(tgt, cur - speed * dt);
+f.angVel = (cur - prev) / dt;
+if (f.side === 1) f.ang = cur; else f.angR = cur;
+}
+if (game.state!== "playing") return;
+
+// プランジャーのチャージ（0→MAX→0→MAX…と往復する）
+if (game.charging &&!b.live) {
+game.power += game.powerDir * dt / 1.5; // ゲージをゆっくりにして細かく調整できるように
+if (game.power >= 1) { game.power = 1; game.powerDir = -1;}
+else if (game.power <= 0) { game.power = 0; game.powerDir = 1;}
+powerBar.style.width = Math.round(game.power * 100) + "%";
+}
+if (!b.live) return;
+
+// ボール物理
+b.vy += GRAVITY * dt;
+// 速度クランプ（すり抜け防止）
+var vmax = 1900;
+if (b.vx > vmax) b.vx = vmax; if (b.vx < -vmax) b.vx = -vmax;
+if (b.vy > vmax) b.vy = vmax; if (b.vy < -vmax) b.vy = -vmax;
+b.x += b.vx * dt;
+b.y += b.vy * dt;
+
+var j;
+for (j = 0; j < walls.length; j++) {
+var wseg = walls[j];
+collideSegment(b, wseg[0], wseg[1], wseg[2], wseg[3], 0.35);
+}
+collideArc(b);
+for (j = 0; j < bumpers.length; j++) {
+var bp = bumpers[j];
+if (bp.flash > 0) bp.flash -= dt;
+if (collideCircle(b, bp, 0.9, true)) {
+if (bp.flash <= 0) { addScore(bp.pts); beep(880, 0.07);}
+bp.flash = 0.18;
+}
+}
+for (j = 0; j < targets.length; j++) {
+var tg = targets[j];
+if (tg.flash > 0) tg.flash -= dt;
+if (collideCircle(b, tg, 0.9, true)) {
+if (tg.flash <= 0) { addScore(600); beep(990, 0.07);}
+tg.flash = 0.18;
+}
+}
+for (j = 0; j < pegs.length; j++) {
+var pg = pegs[j];
+if (pg.flash > 0) pg.flash -= dt;
+if (collideCircle(b, pg, 0.95, true)) {
+if (pg.flash <= 0) { addScore(50); beep(1180, 0.04);}
+pg.flash = 0.15;
+}
+}
+for (j = 0; j < slings.length; j++) {
+var sl = slings[j];
+if (sl.flash > 0) sl.flash -= dt;
+if (collideSegmentKick(b, sl.x1, sl.y1, sl.x2, sl.y2, 0.5, 430)) {
+if (sl.flash <= 0) { beep(440, 0.06);}
+sl.flash = 0.15;
+}
+}
+if (bar.flash > 0) bar.flash -= dt;
+if (collideSegmentKick(b, bar.x1, bar.y1, bar.x2, bar.y2, 0.5, 430)) {
+if (bar.flash <= 0) { addScore(400); beep(740, 0.07);}
+bar.flash = 0.18;
+}
+for (j = 0; j < lanes.length; j++) {
+var ln = lanes[j];
+var ox = b.x - ln.x, oy = b.y - ln.y;
+var inside = ox * ox + oy * oy < ln.r * ln.r;
+if (inside && !ln.wasIn && !ln.lit) {
+ln.lit = true;
+addScore(100);
+beep(1320, 0.06);
+var all = true;
+for (var k = 0; k < lanes.length; k++) if (!lanes[k].lit) all = false;
+if (all) {
+addScore(2000);
+beep(1560, 0.2);
+for (var m = 0; m < lanes.length; m++) lanes[m].lit = false;
+}
+}
+ln.wasIn = inside;
+}
+for (j = 0; j < flippers.length; j++) {
+var fl = flippers[j];
+var seg = flipperSeg(fl);
+var beforeVy = b.vy;
+if (collideSegment(b, seg[0], seg[1], seg[2], seg[3], 0.25)) {
+// 打ち上げ中なら上向きの勢いを足す
+var moving = (fl.side === 1)? (fl.angVel < -2): (fl.angVel < -2);
+if (moving) {
+b.vy = Math.min(b.vy, -560 - Math.abs(fl.angVel) * 14);
+b.vx += (fl.side === 1? 1: -1) * 60;
+if (beforeVy > 0) beep(520, 0.05);
+}
+}
+}
+// ドレイン判定
+if (b.y - BALL_R > H + 4) { drainBall(); return;}
+// 発射しきれずレーンに戻って止まったら、プランジャーの上に復帰（再発射できるように）
+if (b.live && b.x > 372 && b.y > 592) {
+var spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+if (spd < 70) resetBall();
+}
+}
+
+// ===== 描画（ctx がある時だけ） =====
+function draw() {
+if (!ctx) return;
+ctx.clearRect(0, 0, W, H);
+// 背景
+ctx.fillStyle = "#1b1b3a";
+ctx.fillRect(0, 0, W, H);
+// 壁
+ctx.strokeStyle = "#8a8ad0";
+ctx.lineWidth = 5;
+ctx.lineCap = "round";
+ctx.beginPath();
+for (var i = 0; i < walls.length; i++) {
+ctx.moveTo(walls[i][0], walls[i][1]);
+ctx.lineTo(walls[i][2], walls[i][3]);
+}
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(ARC.cx, ARC.cy, ARC.r, Math.PI, Math.PI * 2);
+ctx.stroke();
+// レーンランプ
+for (var j = 0; j < lanes.length; j++) {
+var ln = lanes[j];
+ctx.beginPath();
+ctx.arc(ln.x, ln.y, ln.r, 0, Math.PI * 2);
+ctx.fillStyle = ln.lit? "#ffd94d": "#33335e";
+ctx.fill();
+ctx.strokeStyle = "#ffd94d";
+ctx.lineWidth = 2;
+ctx.stroke();
+ctx.fillStyle = ln.lit? "#442b00": "#ffd94d";
+ctx.font = "bold 15px sans-serif";
+ctx.textAlign = "center";
+ctx.textBaseline = "middle";
+ctx.fillText(ln.label, ln.x, ln.y + 1);
+}
+// バンパー
+for (var k = 0; k < bumpers.length; k++) {
+var bp = bumpers[k];
+ctx.beginPath();
+ctx.arc(bp.x, bp.y, bp.r, 0, Math.PI * 2);
+ctx.fillStyle = bp.flash > 0? bp.flashColor: bp.color;
+ctx.fill();
+ctx.strokeStyle = "#fff";
+ctx.lineWidth = 3;
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(bp.x, bp.y, bp.r * 0.45, 0, Math.PI * 2);
+ctx.fillStyle = "#fff";
+ctx.fill();
+ctx.fillStyle = "#c22";
+ctx.font = "bold 11px sans-serif";
+ctx.textAlign = "center";
+ctx.textBaseline = "middle";
+ctx.fillText(String(bp.pts), bp.x, bp.y + 1);
+}
+// 小ターゲット
+for (var n = 0; n < targets.length; n++) {
+var tg2 = targets[n];
+ctx.beginPath();
+ctx.arc(tg2.x, tg2.y, tg2.r, 0, Math.PI * 2);
+ctx.fillStyle = tg2.flash > 0? "#ffe97a": "#b06ee8";
+ctx.fill();
+ctx.strokeStyle = "#fff";
+ctx.lineWidth = 2.5;
+ctx.stroke();
+ctx.fillStyle = "#fff";
+ctx.font = "bold 10px sans-serif";
+ctx.textAlign = "center";
+ctx.textBaseline = "middle";
+ctx.fillText("600", tg2.x, tg2.y + 1);
+}
+// 小さなピン
+for (var q = 0; q < pegs.length; q++) {
+var pg2 = pegs[q];
+ctx.beginPath();
+ctx.arc(pg2.x, pg2.y, pg2.r, 0, Math.PI * 2);
+ctx.fillStyle = pg2.flash > 0? "#ffe97a": "#ffd94d";
+ctx.fill();
+ctx.strokeStyle = "#fff";
+ctx.lineWidth = 2;
+ctx.stroke();
+}
+// スリングショット
+ctx.lineCap = "round";
+for (var p = 0; p < slings.length; p++) {
+var sl2 = slings[p];
+ctx.strokeStyle = sl2.flash > 0? "#ffe97a": "#57c7d9";
+ctx.lineWidth = 12;
+ctx.beginPath();
+ctx.moveTo(sl2.x1, sl2.y1);
+ctx.lineTo(sl2.x2, sl2.y2);
+ctx.stroke();
+}
+// 中央バー
+ctx.strokeStyle = bar.flash > 0? "#ffe97a": "#7ad957";
+ctx.lineWidth = 13;
+ctx.beginPath();
+ctx.moveTo(bar.x1, bar.y1);
+ctx.lineTo(bar.x2, bar.y2);
+ctx.stroke();
+ctx.fillStyle = "#12300a";
+ctx.font = "bold 11px sans-serif";
+ctx.textAlign = "center";
+ctx.textBaseline = "middle";
+ctx.fillText("400", (bar.x1 + bar.x2) / 2, bar.y1 + 1);
+// プランジャー
+var plungeH = game.ball.live? 0: 14 + game.power * 26;
+ctx.fillStyle = "#ff5a7a";
+ctx.fillRect(374, 632 - plungeH + 14, 18, plungeH);
+// フリッパー
+ctx.strokeStyle = "#ffd94d";
+ctx.lineWidth = 11;
+ctx.beginPath();
+for (var m = 0; m < flippers.length; m++) {
+var seg = flipperSeg(flippers[m]);
+ctx.moveTo(seg[0], seg[1]);
+ctx.lineTo(seg[2], seg[3]);
+}
+ctx.stroke();
+// ボール
+var b = game.ball;
+ctx.beginPath();
+ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+ctx.fillStyle = "#f2f2ff";
+ctx.fill();
+ctx.strokeStyle = "#99a";
+ctx.lineWidth = 1.5;
+ctx.stroke();
+}
+
+// ===== メインループ（固定タイムステップ） =====
+var lastTime = 0, accum = 0;
+function frame(ts) {
+if (!lastTime) lastTime = ts;
+var dtMs = ts - lastTime;
+lastTime = ts;
+if (dtMs > 100) dtMs = 100;
+accum += dtMs / 1000;
+while (accum >= STEP) {
+stepPhysics(STEP);
+accum -= STEP;
+}
+draw();
+requestNext(frame);
+}
+function requestNext(cb) {
+if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(cb);
+else setTimeout(function () { cb(Date.now());}, 16);
+}
+requestNext(frame);
+
+// ===== 入力 =====
+function setFlipper(idx, on) {
+flippers[idx].pressed = on;
+}
+function beginCharge() {
+if (game.state === "playing" &&!game.ball.live) {
+game.charging = true;
+game.power = 0;
+game.powerDir = 1;
+}
+}
+function releaseLaunch() {
+if (game.state === "playing" && game.charging &&!game.ball.live) {
+game.ball.vy = -(800 + 430 * game.power); // 発射を弱めに、力の幅も細く
+game.ball.vx = 0;
+game.ball.live = true;
+game.charging = false;
+game.power = 0;
+powerBar.style.width = "0%";
+beep(300, 0.08);
+}
+}
+game.launchBegin = beginCharge;
+game.launchRelease = releaseLaunch;
+game.start = startGame;
+game.flippers = flippers;
+game.bumpers = bumpers;
+game.lanes = lanes;
+game.targets = targets;
+game.slings = slings;
+game.bar = bar;
+game.flipLen = FLIP_LEN;
+
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("restartBtn").addEventListener("click", startGame);
+
+var launchBtn = document.getElementById("launchBtn");
+launchBtn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); beginCharge();});
+launchBtn.addEventListener("pointerup", function (ev) { ev.preventDefault(); releaseLaunch();});
+launchBtn.addEventListener("pointerleave", function () { releaseLaunch();});
+
+canvas.addEventListener("pointerdown", function (ev) {
+var rect = canvas.getBoundingClientRect();
+var x = (ev.clientX - rect.left) / rect.width;
+if (x < 0.5) setFlipper(0, true); else setFlipper(1, true);
+});
+window.addEventListener("pointerup", function () {
+setFlipper(0, false); setFlipper(1, false);
+});
+
+window.addEventListener("keydown", function (ev) {
+if (ev.repeat) return;
+if (ev.code === "ArrowLeft" || ev.code === "KeyZ") setFlipper(0, true);
+else if (ev.code === "ArrowRight" || ev.code === "KeyM") setFlipper(1, true);
+else if (ev.code === "ArrowDown" || ev.code === "Space") { beginCharge(); ev.preventDefault();}
+});
+window.addEventListener("keyup", function (ev) {
+if (ev.code === "ArrowLeft" || ev.code === "KeyZ") setFlipper(0, false);
+else if (ev.code === "ArrowRight" || ev.code === "KeyM") setFlipper(1, false);
+else if (ev.code === "ArrowDown" || ev.code === "Space") releaseLaunch();
+});
+
+syncHud();
+})();
+</script>
+</body>
+</html>
