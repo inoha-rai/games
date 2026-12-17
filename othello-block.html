@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>オセロ 置けないマス</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; text-align: center; background: #f4f1ea; color: #333; margin: 0; padding: 12px 8px 20px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  p.sub { font-size: 13px; color: #555; margin: 0 auto 8px; max-width: 420px; line-height: 1.5; }
+  #board { display: grid; grid-template-columns: repeat(8, min(11vw, 44px)); gap: 2px; margin: 10px auto; width: max-content; background: #14532d; padding: 6px; border-radius: 8px; }
+  .cell { width: min(11vw, 44px); height: min(11vw, 44px); background: #15803d; border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
+  .cell.hint::after { content: ""; width: 30%; height: 30%; border-radius: 50%; background: rgba(255,255,255,.55); }
+  .cell.block { background: repeating-linear-gradient(45deg, #57534e 0 6px, #44403c 6px 12px); cursor: not-allowed; }
+  .cell.block::before { content: "×"; color: #fca5a5; font-size: 26px; font-weight: bold; line-height: 1; }
+  .cell.flash { animation: blockflash .45s ease-in-out 4 alternate; outline: 3px solid #facc15; outline-offset: -3px; z-index: 1; }
+  @keyframes blockflash { from { filter: brightness(1); } to { filter: brightness(2.1); } }
+  .disc { width: 82%; height: 82%; border-radius: 50%; box-shadow: 0 2px 3px rgba(0,0,0,.4); }
+  .disc.black { background: #111; }
+  .disc.white { background: #fafafa; border: 1px solid #ccc; }
+  #status { font-size: 16px; font-weight: bold; margin: 6px 0 2px; min-height: 24px; }
+  #score { font-size: 15px; margin: 2px 0; }
+  #block-info { font-size: 14px; color: #b91c1c; font-weight: bold; margin: 2px 0 6px; min-height: 20px; }
+  button { font-size: 14px; padding: 8px 12px; margin: 3px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  button.active { background: #14532d; color: #fff; border-color: #14532d; }
+  #log { font-size: 13px; color: #b91c1c; min-height: 20px; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>オセロ 置けないマス</h1>
+<p class="sub">黒（あなた）が先手。お互い3手ずつ（合計6手）打つたび、ランダムな1マスが×の「置けないマス」になるよ。石があったら消えちゃう！</p>
+<div>
+  <button id="mode-cpu" class="active">CPUと対戦（白＝CPU）</button>
+  <button id="mode-human">ふたりで対戦</button>
+  <button id="reset">はじめから</button>
+</div>
+<div id="status"></div>
+<div id="score"></div>
+<div id="block-info"></div>
+<div id="board"></div>
+<div id="log"></div>
+<script>
+"use strict";
+/* ---- ロジック ---- */
+var EMPTY = 0, BLACK = 1, WHITE = 2, BLOCK = 3;
+var MAX_BLOCKS = 16;      /* 盤面64マスの1/4まで */
+var BLOCK_EVERY = 6;      /* 合計6手（お互い3手ずつ）ごとに発生 */
+var DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+function opponent(p) { return p === BLACK ? WHITE : BLACK; }
+function inBoard(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function createBoard() {
+  var b = [];
+  for (var r = 0; r < 8; r++) { b.push([0,0,0,0,0,0,0,0]); }
+  b[3][3] = WHITE; b[3][4] = BLACK; b[4][3] = BLACK; b[4][4] = WHITE;
+  return b;
+}
+function flipsFor(board, r, c, player) {
+  if (board[r][c] !== EMPTY) return []; /* ブロックにも石にも置けない */
+  var opp = opponent(player), flips = [];
+  for (var d = 0; d < DIRS.length; d++) {
+    var dr = DIRS[d][0], dc = DIRS[d][1], rr = r + dr, cc = c + dc, line = [];
+    /* 相手の石が続く間だけ進む。ブロックに当たると線はそこで途切れる */
+    while (inBoard(rr, cc) && board[rr][cc] === opp) { line.push([rr, cc]); rr += dr; cc += dc; }
+    if (line.length > 0 && inBoard(rr, cc) && board[rr][cc] === player) { flips = flips.concat(line); }
+  }
+  return flips;
+}
+function legalMoves(board, player) {
+  var moves = [];
+  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+    if (flipsFor(board, r, c, player).length > 0) moves.push([r, c]);
+  }
+  return moves;
+}
+function applyMove(board, r, c, player) {
+  var flips = flipsFor(board, r, c, player);
+  if (flips.length === 0) return null;
+  var nb = board.map(function (row) { return row.slice(); });
+  nb[r][c] = player;
+  flips.forEach(function (p) { nb[p[0]][p[1]] = player; });
+  return nb;
+}
+function countDiscs(board) {
+  var b = 0, w = 0, blk = 0;
+  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+    if (board[r][c] === BLACK) b++;
+    if (board[r][c] === WHITE) w++;
+    if (board[r][c] === BLOCK) blk++;
+  }
+  return { black: b, white: w, blocks: blk };
+}
+function winnerOf(board) {
+  var s = countDiscs(board);
+  if (s.black > s.white) return BLACK;
+  if (s.white > s.black) return WHITE;
+  return 0;
+}
+/* ランダムな非ブロックマスをブロックにする。石があれば消える。
+   戻り値: {r, c, removed}（removedは消えた石の色、なければ0）。上限到達時はnull */
+function spawnBlock(board) {
+  if (countDiscs(board).blocks >= MAX_BLOCKS) return null;
+  var cand = [];
+  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+    if (board[r][c] !== BLOCK) cand.push([r, c]);
+  }
+  if (cand.length === 0) return null;
+  var pick = cand[Math.floor(Math.random() * cand.length)];
+  return placeBlock(board, pick[0], pick[1]);
+}
+function placeBlock(board, r, c) {
+  var removed = (board[r][c] === BLACK || board[r][c] === WHITE) ? board[r][c] : 0;
+  board[r][c] = BLOCK;
+  return { r: r, c: c, removed: removed };
+}
+if (typeof window !== "undefined") {
+  window.Othello = { EMPTY: EMPTY, BLACK: BLACK, WHITE: WHITE, BLOCK: BLOCK, MAX_BLOCKS: MAX_BLOCKS,
+    createBoard: createBoard, flipsFor: flipsFor, legalMoves: legalMoves, applyMove: applyMove,
+    countDiscs: countDiscs, winnerOf: winnerOf, opponent: opponent, spawnBlock: spawnBlock, placeBlock: placeBlock };
+}
+
+/* ---- 画面まわり ---- */
+if (typeof document !== "undefined") {
+  var board, turn, mode = "cpu", over = false;
+  var moveCount = 0;       /* 合計手数（パスは数えない） */
+  var lastBlock = null;    /* 直近に発生したブロック {r,c} 点滅表示用 */
+  var boardEl = document.getElementById("board");
+  var statusEl = document.getElementById("status");
+  var scoreEl = document.getElementById("score");
+  var blockInfoEl = document.getElementById("block-info");
+  var logEl = document.getElementById("log");
+
+  function nameOf(p) { return p === BLACK ? "黒" : "白"; }
+  function coordOf(r, c) { return String.fromCharCode(97 + c) + (r + 1); }
+
+  function render() {
+    boardEl.innerHTML = "";
+    var moves = over ? [] : legalMoves(board, turn);
+    var hintSet = {};
+    moves.forEach(function (m) { hintSet[m[0] + "," + m[1]] = true; });
+    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+      (function (r, c) {
+        var cell = document.createElement("div");
+        var cls = "cell";
+        if (board[r][c] === BLOCK) cls += " block";
+        else if (hintSet[r + "," + c] && !(mode === "cpu" && turn === WHITE)) cls += " hint";
+        if (lastBlock && lastBlock.r === r && lastBlock.c === c) cls += " flash";
+        cell.className = cls;
+        cell.setAttribute("data-r", r);
+        cell.setAttribute("data-c", c);
+        if (board[r][c] === BLACK || board[r][c] === WHITE) {
+          var disc = document.createElement("div");
+          disc.className = "disc " + (board[r][c] === BLACK ? "black" : "white");
+          cell.appendChild(disc);
+        }
+        cell.addEventListener("click", function () { onCell(r, c); });
+        boardEl.appendChild(cell);
+      })(r, c);
+    }
+    var s = countDiscs(board);
+    scoreEl.textContent = "黒 ● " + s.black + "  —  白 ○ " + s.white + "　／　置けないマス × " + s.blocks;
+    if (over) {
+      var w = winnerOf(board);
+      statusEl.textContent = w === 0 ? "引き分けです！" : nameOf(w) + "の勝ちです！";
+      blockInfoEl.textContent = "";
+    } else {
+      statusEl.textContent = nameOf(turn) + "の番です" + (mode === "cpu" && turn === WHITE ? "（CPUが考え中…）" : "");
+      if (s.blocks >= MAX_BLOCKS) {
+        blockInfoEl.textContent = "置けないマスは上限（" + MAX_BLOCKS + "個）に達したよ";
+      } else {
+        var remain = BLOCK_EVERY - (moveCount % BLOCK_EVERY);
+        blockInfoEl.textContent = "次の置けないマスまで あと" + remain + "手";
+      }
+    }
+  }
+
+  /* 1手進んだあとの処理。6手ごとにブロック発生 → パス／終局判定 */
+  function afterMove() {
+    moveCount++;
+    lastBlock = null;
+    if (moveCount % BLOCK_EVERY === 0) {
+      var res = spawnBlock(board);
+      if (res) {
+        lastBlock = { r: res.r, c: res.c };
+        logEl.textContent = "⚠ " + coordOf(res.r, res.c) + " が置けないマスになった！" +
+          (res.removed ? "（" + nameOf(res.removed) + "の石が消えた）" : "");
+      }
+    }
+    var next = opponent(turn);
+    if (legalMoves(board, next).length > 0) { turn = next; return; }
+    if (legalMoves(board, turn).length > 0) {
+      logEl.textContent += (logEl.textContent ? " " : "") + nameOf(next) + "は置ける場所がないのでパスします。";
+      return; /* 同じ手番が続く */
+    }
+    over = true; /* 両方置けない＝終局 */
+  }
+
+  function maybeCpuMove() {
+    if (over || mode !== "cpu" || turn !== WHITE) return;
+    setTimeout(function () {
+      if (over || mode !== "cpu" || turn !== WHITE) return;
+      var moves = legalMoves(board, WHITE);
+      if (moves.length === 0) { afterPassCheck(); render(); maybeCpuMove(); return; }
+      /* 簡単なCPU: 返せる枚数が多い手＋角を少し優先 */
+      var best = moves[0], bestScore = -999;
+      moves.forEach(function (m) {
+        var sc = flipsFor(board, m[0], m[1], WHITE).length + Math.random() * 2;
+        if ((m[0] === 0 || m[0] === 7) && (m[1] === 0 || m[1] === 7)) sc += 6;
+        if (sc > bestScore) { best = m; bestScore = sc; }
+      });
+      board = applyMove(board, best[0], best[1], WHITE);
+      if (moveCount % BLOCK_EVERY !== BLOCK_EVERY - 1) logEl.textContent = "";
+      afterMove();
+      if (!lastBlock) logEl.textContent = "CPUは " + coordOf(best[0], best[1]) + " に置きました。";
+      render();
+      maybeCpuMove(); /* パスでCPUの番が続く場合 */
+    }, 550);
+  }
+  function afterPassCheck() {
+    var next = opponent(turn);
+    if (legalMoves(board, next).length > 0) { turn = next; return; }
+    if (legalMoves(board, turn).length === 0) over = true;
+  }
+
+  function onCell(r, c) {
+    if (over) return;
+    if (mode === "cpu" && turn === WHITE) return;
+    var nb = applyMove(board, r, c, turn);
+    if (!nb) return;
+    board = nb;
+    logEl.textContent = "";
+    afterMove();
+    render();
+    maybeCpuMove();
+  }
+  function newGame() {
+    board = createBoard(); turn = BLACK; over = false;
+    moveCount = 0; lastBlock = null;
+    logEl.textContent = "";
+    render();
+  }
+  document.getElementById("mode-cpu").addEventListener("click", function () {
+    mode = "cpu";
+    document.getElementById("mode-cpu").classList.add("active");
+    document.getElementById("mode-human").classList.remove("active");
+    newGame();
+  });
+  document.getElementById("mode-human").addEventListener("click", function () {
+    mode = "human";
+    document.getElementById("mode-human").classList.add("active");
+    document.getElementById("mode-cpu").classList.remove("active");
+    newGame();
+  });
+  document.getElementById("reset").addEventListener("click", newGame);
+  /* 検証用に現在の状態を公開 */
+  window.OthelloGame = {
+    getBoard: function () { return board; },
+    getMoveCount: function () { return moveCount; },
+    isOver: function () { return over; },
+    forceBlock: function (r, c) { var res = placeBlock(board, r, c); lastBlock = { r: r, c: c }; render(); return res; }
+  };
+  newGame();
+}
+</script>
+</body>
+</html>
