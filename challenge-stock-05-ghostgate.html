@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ゆうれいゲート</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: linear-gradient(170deg, #10131f 0%, #1a2036 60%, #241a33 100%);
+    color: #eef1f8;
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 22px 12px 36px;
+  }
+  h1 { font-size: 1.4rem; letter-spacing: .3em; color: #b9c8ff; text-indent: .3em; }
+  .sub { font-size: .8rem; color: #8d97b5; margin: 5px 0 12px; text-align: center; line-height: 1.6; }
+  .modes { display: flex; gap: 8px; margin-bottom: 12px; }
+  .mode-btn {
+    border: 1px solid #55618a; background: rgba(255,255,255,.05); color: #cdd6ee;
+    padding: 8px 20px; border-radius: 999px; cursor: pointer; font-family: inherit; font-size: .9rem;
+  }
+  .mode-btn.active { background: #ffd76a; color: #33270a; border-color: #ffd76a; font-weight: 700; }
+  .status { min-height: 1.5em; font-size: .98rem; font-weight: 700; color: #ffd9a0; margin-bottom: 12px; text-align: center; max-width: 94vw; }
+  .traits-row { display: none; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .traits-row.show { display: flex; }
+  .traits-row .lbl { font-size: .8rem; color: #8d97b5; }
+  .trait-btn {
+    border: 1px solid #55618a; background: rgba(255,255,255,.06); color: #eef1f8;
+    padding: 7px 14px; border-radius: 999px; cursor: pointer; font-family: inherit; font-size: .88rem;
+  }
+  .trait-btn.active { background: #7a72c9; border-color: #7a72c9; font-weight: 700; }
+  .trait-btn.used { opacity: .45; }
+  .board {
+    display: grid; gap: 5px; width: min(430px, 94vw);
+    background: rgba(255,255,255,.05); padding: 8px; border-radius: 14px;
+  }
+  .cell {
+    aspect-ratio: 1; border-radius: 9px;
+    background: #2a3350; border: 2px solid transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(1.2rem, 6.5vw, 2rem);
+    cursor: pointer; user-select: none; position: relative;
+    transition: all .12s;
+  }
+  .cell.exit { background: #3d3a63; box-shadow: inset 0 0 0 2px #7a72c9; }
+  .cell.exit::after { content: '門'; position: absolute; right: 3px; bottom: 1px; font-size: .5rem; color: #b9b0ff; }
+  .cell.mine { background: #31406e; }
+  .cell.foe { background: #50314a; }
+  .cell.sel { border-color: #ffd76a; box-shadow: 0 0 12px rgba(255,215,106,.55); }
+  .cell.hint { border-color: #69d99a; }
+  .cell.hint::before {
+    content: ''; width: 11px; height: 11px; border-radius: 50%;
+    background: rgba(105,217,154,.85); position: absolute;
+  }
+  .cell .badge {
+    position: absolute; left: 2px; top: 1px; font-size: .68rem;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.7));
+  }
+  .trays { display: flex; gap: 10px; width: min(430px, 94vw); margin-top: 14px; }
+  .tray {
+    flex: 1; background: rgba(255,255,255,.05); border-radius: 10px;
+    padding: 8px 10px; font-size: .78rem; color: #aeb8d4; min-height: 54px;
+  }
+  .tray .t { font-size: 1.02rem; }
+  .btns { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    border: none; cursor: pointer; font-family: inherit;
+    padding: 12px 28px; border-radius: 999px; font-size: .95rem; font-weight: 700;
+    background: #ffd76a; color: #33270a; letter-spacing: .08em;
+  }
+  .btn.sub { background: rgba(255,255,255,.1); color: #dfe6f5; border: 1px solid #55618a; }
+  .rules {
+    width: min(430px, 94vw); margin-top: 18px; font-size: .8rem; line-height: 1.7;
+    color: #8d97b5; background: rgba(255,255,255,.04); border-radius: 10px; padding: 12px 14px;
+  }
+  .rules b { color: #c9d4f2; }
+</style>
+</head>
+<body>
+  <h1>ゆうれいゲート</h1>
+  <div class="sub">良い幽霊😇と悪い幽霊😈、相手にはどっちか分からない。読み合いのおばけ対戦ゲーム。</div>
+
+  <div class="modes">
+    <button class="mode-btn active" id="modeNormal">ノーマル（6×6）</button>
+    <button class="mode-btn" id="modeOriginal">オリジナル（8×8＋特性）</button>
+  </div>
+
+  <div class="modes">
+    <button class="mode-btn" id="optFog">🌫 霧：OFF</button>
+    <button class="mode-btn" id="optPeek">🔍 透視：OFF</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="traits-row" id="traitsRow">
+    <span class="lbl">特性をつける：</span>
+    <button class="trait-btn" data-trait="fast">⚡疾風</button>
+    <button class="trait-btn" data-trait="shield">🛡守護</button>
+    <button class="trait-btn" data-trait="bomb">💥道連れ</button>
+    <span class="lbl">（ボタンを押してから、自分の幽霊をタップ）</span>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="trays">
+    <div class="tray">取った相手の幽霊<br><span class="t" id="trayMine">―</span></div>
+    <div class="tray">取られた自分の幽霊<br><span class="t" id="trayFoe">―</span></div>
+  </div>
+
+  <div class="btns">
+    <button class="btn sub" id="peekBtn" style="display:none">🔍 透視を使う（残り3）</button>
+    <button class="btn sub" id="randomBtn">配置をランダムにする</button>
+    <button class="btn" id="startBtn">この配置で対戦開始</button>
+  </div>
+
+  <div class="rules" id="rules"></div>
+
+<script>
+// === LOGIC START ===
+// cfg: {size, good}  size=6→駒8(G4/E4), size=8→駒12(G6/E6)
+function makeCfg(size) {
+  const cols = size === 6 ? [1,2,3,4] : [1,2,3,4,5,6];
+  return { size, cols, good: cols.length, total: cols.length * 2 };
+}
+function homeSquares(cfg, side) {
+  const rows = side === 'P' ? [cfg.size - 2, cfg.size - 1] : [0, 1];
+  const sq = [];
+  rows.forEach(r => cfg.cols.forEach(c => sq.push([r, c])));
+  return sq;
+}
+function isExitFor(cfg, side, r, c) {
+  if (side === 'P') return r === 0 && (c === 0 || c === cfg.size - 1);
+  return r === cfg.size - 1 && (c === 0 || c === cfg.size - 1);
+}
+function emptyBoard(cfg) { return Array.from({ length: cfg.size }, () => Array(cfg.size).fill(null)); }
+let _pid = 1;
+function placePieces(cfg, board, side, types, traits) {
+  homeSquares(cfg, side).forEach(([r, c], i) => {
+    board[r][c] = { side, type: types[i], trait: traits ? traits[i] : null, shieldUsed: false, id: _pid++ };
+  });
+}
+function countCaptured(capturedList, side, type) {
+  return capturedList.filter(p => p.side === side && p.type === type).length;
+}
+function legalMoves(cfg, board, side) {
+  const moves = [];
+  for (let r = 0; r < cfg.size; r++) for (let c = 0; c < cfg.size; c++) {
+    const p = board[r][c];
+    if (!p || p.side !== side) continue;
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= cfg.size || nc < 0 || nc >= cfg.size) continue;
+      const t = board[nr][nc];
+      if (t && t.side === side) continue;
+      moves.push({ from: [r, c], to: [nr, nc], capture: t || null });
+      // 疾風：間のマスが空いていれば2マス先まで（取る場合も可）
+      if (p.trait === 'fast' && !t) {
+        const nr2 = r + dr * 2, nc2 = c + dc * 2;
+        if (nr2 >= 0 && nr2 < cfg.size && nc2 >= 0 && nc2 < cfg.size) {
+          const t2 = board[nr2][nc2];
+          if (!(t2 && t2.side === side)) moves.push({ from: [r, c], to: [nr2, nc2], capture: t2 || null, fast: true });
+        }
+      }
+    }
+  }
+  return moves;
+}
+// 戻り値: {captured, escaped, blocked, bombed}
+// blocked: 守護で取れなかった（攻め手は動けない、ターン消費）
+// bombed: 道連れで攻め手も一緒に消えた（取られた数には数えない）
+function applyMove(cfg, board, capturedList, removedList, move) {
+  const [r, c] = move.from;
+  const piece = board[r][c];
+  const [nr, nc] = move.to;
+  const target = board[nr][nc];
+  if (target && target.trait === 'shield' && !target.shieldUsed) {
+    target.shieldUsed = true;
+    return { blocked: target };
+  }
+  if (target) capturedList.push(target);
+  board[nr][nc] = piece; board[r][c] = null;
+  if (target && target.trait === 'bomb') {
+    board[nr][nc] = null;
+    removedList.push(piece);
+    return { captured: target, bombed: piece };
+  }
+  // 良い幽霊が相手側の門マスに着いたら、その場で脱出成功（悪い幽霊は対象外）
+  if (piece.type === 'G' && isExitFor(cfg, piece.side, nr, nc)) {
+    return { captured: target || null, escaped: piece };
+  }
+  return { captured: target || null };
+}
+function winner(cfg, capturedList, escaped) {
+  if (escaped) return escaped.side;
+  if (countCaptured(capturedList, 'C', 'G') === cfg.good) return 'P';
+  if (countCaptured(capturedList, 'P', 'G') === cfg.good) return 'C';
+  if (countCaptured(capturedList, 'P', 'E') === cfg.good) return 'P';
+  if (countCaptured(capturedList, 'C', 'E') === cfg.good) return 'C';
+  return null;
+}
+// CPU：相手の正体・特性は見ない（進み具合などの行動だけで判断）
+// opts: {fog:boolean, known:{pieceId:type}, sees:(r,c)=>boolean} 透視で知った正体と霧の視界を反映する
+function cpuChooseMove(cfg, board, capturedList, opts) {
+  const known = (opts && opts.known) || {};
+  const fog = !!(opts && opts.fog);
+  const sees = (opts && opts.sees) || (() => true);
+  const moves = legalMoves(cfg, board, 'C');
+  let best = null, bestScore = -Infinity;
+  for (const m of moves) {
+    const [r, c] = m.from;
+    const piece = board[r][c];
+    let s = Math.random() * 8;
+    if (m.to && piece.type === 'G' && isExitFor(cfg, 'C', m.to[0], m.to[1])) s += 200;
+    if (m.capture) {
+      const [tr, tc] = m.to;
+      const kt = known[m.capture.id];
+      if (kt === 'G') s += 70;                        // 透視で良い幽霊と分かっている相手は優先して取る
+      else if (kt === 'E') s -= 90;                   // 悪い幽霊と分かっている相手は取らない
+      else if (fog && !sees(tr, tc)) s += 5;          // 霧で見えていない相手は「たまたま当たった」扱い
+      else {
+        s += 30 + (cfg.size - 1 - tr) * 4;
+        if (countCaptured(capturedList, 'C', 'G') === cfg.good - 1) s -= 15;
+      }
+    }
+    if (m.to) {
+      const [nr] = m.to;
+      if (piece.type === 'G') s += nr * 3;
+      if (piece.type === 'E') s += 8;
+      if (piece.trait === 'bomb' && piece.type === 'E') s += 6;  // 道連れの悪い幽霊は前へ
+      if (piece.trait === 'fast') s += 4;
+      if (piece.type === 'G' && nr < r) s -= 6;
+    }
+    if (s > bestScore) { bestScore = s; best = m; }
+  }
+  return best;
+}
+// === LOGIC END ===
+
+// ===== 画面側 =====
+let cfg = makeCfg(6);
+let originalMode = false;
+let optFog = false, optPeek = false;
+let board, capturedList, removedList, phase, selected, pendingTrait;
+let revealed, cpuKnown, playerPeek, cpuPeek, peekMode, cpuTurnCount;
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+const randomBtn = document.getElementById('randomBtn');
+const traitsRow = document.getElementById('traitsRow');
+const rulesEl = document.getElementById('rules');
+const TRAIT_ICON = { fast: '⚡', shield: '🛡', bomb: '💥' };
+const TRAIT_NAME = { fast: '疾風', shield: '守護', bomb: '道連れ' };
+
+function shuffled(arr) {
+  const t = arr.slice();
+  for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; }
+  return t;
+}
+function defaultTypes() {
+  return shuffled([...Array(cfg.good).fill('G'), ...Array(cfg.good).fill('E')]);
+}
+function defaultTraits(types) {
+  if (!originalMode) return types.map(() => null);
+  const traits = types.map(() => null);
+  const gi = types.indexOf('G'), ei = types.indexOf('E');
+  const g2 = types.indexOf('G', gi + 1);
+  if (gi >= 0) traits[gi] = 'fast';
+  if (g2 >= 0) traits[g2] = 'shield';
+  if (ei >= 0) traits[ei] = 'bomb';
+  return traits;
+}
+
+function setRules() {
+  let html = '<b>勝ち方（どれか1つ）</b><br>' +
+    '① 相手の良い幽霊😇を全部（' + cfg.good + 'つ）取る<br>' +
+    '② 自分の悪い幽霊😈を全部、相手に取らせる<br>' +
+    '③ 自分の良い幽霊😇を1つ、相手側の「門」マスまで動かす（着いたらその場で脱出成功）<br>' +
+    '<b>動き方</b>：自分の番に幽霊を1つ、上下左右に1マス動かす。相手の幽霊のマスに動くと取れる。';
+  if (originalMode) {
+    html += '<br><b>特性（オリジナルモード）</b><br>' +
+      '⚡疾風：まっすぐ2マスまで動ける（間のマスが空のとき）<br>' +
+      '🛡守護：1回だけ、取られずに防げる（攻撃した側はその場で止まる）<br>' +
+      '💥道連れ：取られたとき、取った相手も一緒に消える（取られた数には入らない）<br>' +
+      '特性は相手には見えない。動いたり発動したりするとバレるかも。';
+  }
+  if (optFog) html += '<br><b>🌫霧</b>：相手の幽霊は、自分の幽霊から2マス以内に近づかないと見えない。見えないマスに進むと、たまたま取ってしまうことも。';
+  if (optPeek) html += '<br><b>🔍透視</b>：ゲーム中' + peekLimit() + '回まで、相手の幽霊を1つ選んで正体を確認できる（ターンは消費しない）。相手も同じ回数だけ透視してくる。';
+  rulesEl.innerHTML = html;
+}
+
+function peekLimit() { return originalMode ? 3 : 2; }
+function setupBoard() {
+  board = emptyBoard(cfg);
+  capturedList = []; removedList = [];
+  revealed = new Set(); cpuKnown = {};
+  playerPeek = peekLimit(); cpuPeek = peekLimit(); peekMode = false; cpuTurnCount = 0;
+  const types = defaultTypes();
+  placePieces(cfg, board, 'P', types, defaultTraits(types));
+  phase = 'setup'; selected = null; pendingTrait = null;
+  document.getElementById('peekBtn').style.display = 'none';
+  startBtn.style.display = ''; randomBtn.style.display = '';
+  traitsRow.classList.toggle('show', originalMode);
+  document.querySelectorAll('.trait-btn').forEach(b => b.classList.remove('active'));
+  statusEl.textContent = originalMode
+    ? '配置を決めよう：幽霊2つタップで中身の入れ替え、特性ボタン→幽霊タップで特性の付け替え'
+    : '配置を決めよう：自分の幽霊を2つタップすると中身が入れ替わるよ';
+  setRules();
+  render();
+}
+
+function startGame() {
+  const types = defaultTypes();
+  placePieces(cfg, board, 'C', types, defaultTraits(types));
+  phase = 'play'; selected = null;
+  startBtn.style.display = 'none'; randomBtn.style.display = 'none';
+  traitsRow.classList.remove('show');
+  updatePeekBtn();
+  const extras = [optFog ? '🌫霧あり' : '', optPeek ? '🔍透視あり' : ''].filter(Boolean).join('・');
+  statusEl.textContent = '対戦開始！あなたの番だよ。動かす幽霊をタップしてね' + (extras ? '（' + extras + '）' : '');
+  render();
+}
+
+function updatePeekBtn() {
+  const btn = document.getElementById('peekBtn');
+  if (optPeek && phase === 'play' && playerPeek > 0) {
+    btn.style.display = '';
+    btn.textContent = peekMode ? '🔍 透視：相手の幽霊をタップ（残り' + playerPeek + '）' : '🔍 透視を使う（残り' + playerPeek + '）';
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+// 霧：相手の幽霊が見えるのは、自分のどれかの幽霊から2マス以内のときだけ
+function foeVisible(r, c) {
+  if (!optFog || phase === 'over') return true;
+  for (let pr = 0; pr < cfg.size; pr++) for (let pc = 0; pc < cfg.size; pc++) {
+    const p = board[pr][pc];
+    if (p && p.side === 'P' && Math.abs(pr - r) + Math.abs(pc - c) <= 2) return true;
+  }
+  return false;
+}
+function cpuSees(r, c) {
+  if (!optFog) return true;
+  for (let pr = 0; pr < cfg.size; pr++) for (let pc = 0; pc < cfg.size; pc++) {
+    const p = board[pr][pc];
+    if (p && p.side === 'C' && Math.abs(pr - r) + Math.abs(pc - c) <= 2) return true;
+  }
+  return false;
+}
+
+function render() {
+  boardEl.style.gridTemplateColumns = 'repeat(' + cfg.size + ', 1fr)';
+  boardEl.innerHTML = '';
+  let hints = [];
+  if (phase === 'play' && selected) {
+    hints = legalMoves(cfg, board, 'P').filter(m => m.from[0] === selected[0] && m.from[1] === selected[1] && m.to);
+  }
+  for (let r = 0; r < cfg.size; r++) for (let c = 0; c < cfg.size; c++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    if (isExitFor(cfg, 'P', r, c) || isExitFor(cfg, 'C', r, c)) cell.classList.add('exit');
+    const p = board[r][c];
+    if (p) {
+      cell.classList.add(p.side === 'P' ? 'mine' : 'foe');
+      if (p.side === 'P') {
+        cell.textContent = p.type === 'G' ? '😇' : '😈';
+        if (p.trait) {
+          const b = document.createElement('span');
+          b.className = 'badge'; b.textContent = TRAIT_ICON[p.trait];
+          cell.appendChild(b);
+        }
+      } else {
+        const vis = foeVisible(r, c);
+        if (!vis) {
+          cell.textContent = '';
+          cell.classList.remove('foe');
+        } else if (phase === 'over') {
+          cell.textContent = p.type === 'G' ? '😇' : '😈';
+          if (p.trait) {
+            const b = document.createElement('span');
+            b.className = 'badge'; b.textContent = TRAIT_ICON[p.trait];
+            cell.appendChild(b);
+          }
+        } else if (revealed.has(p.id)) {
+          cell.textContent = p.type === 'G' ? '😇' : '😈';
+          const b = document.createElement('span');
+          b.className = 'badge'; b.textContent = '🔍';
+          cell.appendChild(b);
+        } else {
+          cell.textContent = '👻';
+        }
+      }
+    }
+    if (selected && selected[0] === r && selected[1] === c) cell.classList.add('sel');
+    if (hints.some(m => m.to[0] === r && m.to[1] === c)) cell.classList.add('hint');
+    cell.addEventListener('click', () => onCell(r, c));
+    boardEl.appendChild(cell);
+  }
+  const mine = capturedList.filter(p => p.side === 'C');
+  const foe = capturedList.filter(p => p.side === 'P');
+  const fmt = p => (p.type === 'G' ? '😇' : '😈') + (p.trait ? TRAIT_ICON[p.trait] : '');
+  document.getElementById('trayMine').textContent = mine.length ? mine.map(fmt).join(' ') : '―';
+  document.getElementById('trayFoe').textContent =
+    (foe.length ? foe.map(fmt).join(' ') : '―') +
+    (removedList.length ? '　相打ち:' + removedList.map(fmt).join(' ') : '');
+  document.querySelectorAll('.trait-btn').forEach(b => {
+    const t = b.dataset.trait;
+    const used = homeSquares(cfg, 'P').some(([r, c]) => board[r][c] && board[r][c].trait === t);
+    b.classList.toggle('used', used && pendingTrait !== t);
+  });
+}
+
+function onCell(r, c) {
+  if (phase === 'setup') {
+    const p = board[r][c];
+    if (!p || p.side !== 'P') return;
+    if (pendingTrait) {
+      // 既に同じ特性を持つコマがいたら外す（特性は各1つまで）
+      homeSquares(cfg, 'P').forEach(([hr, hc]) => {
+        if (board[hr][hc].trait === pendingTrait) board[hr][hc].trait = null;
+      });
+      p.trait = pendingTrait;
+      pendingTrait = null;
+      document.querySelectorAll('.trait-btn').forEach(b => b.classList.remove('active'));
+      render();
+      return;
+    }
+    if (!selected) { selected = [r, c]; render(); return; }
+    const [sr, sc] = selected;
+    if (sr === r && sc === c) { selected = null; render(); return; }
+    const a = board[sr][sc];
+    const t = a.type; a.type = p.type; p.type = t;
+    selected = null;
+    render();
+    return;
+  }
+  if (phase !== 'play') return;
+  const p = board[r][c];
+  if (peekMode) {
+    if (p && p.side === 'C' && foeVisible(r, c) && !revealed.has(p.id)) {
+      revealed.add(p.id);
+      playerPeek--;
+      peekMode = false;
+      statusEl.textContent = '🔍透視！その幽霊は' + (p.type === 'G' ? '良い幽霊😇' : '悪い幽霊😈') + 'だった（残り' + playerPeek + '回）';
+      updatePeekBtn();
+      render();
+    }
+    return;
+  }
+  if (selected) {
+    const moves = legalMoves(cfg, board, 'P').filter(m => m.from[0] === selected[0] && m.from[1] === selected[1]);
+    const mv = moves.find(m => m.to && m.to[0] === r && m.to[1] === c);
+    if (mv) { doPlayerMove(mv); return; }
+  }
+  if (p && p.side === 'P') {
+    selected = [r, c];
+    render();
+  } else {
+    selected = null;
+    render();
+  }
+}
+
+function describe(res, mine) {
+  if (res.blocked) return mine ? '相手の🛡守護で防がれた！その幽霊は動けなかった' : 'あなたの🛡守護が防いだ！相手は動けなかったよ';
+  if (res.bombed) return mine ? '💥道連れ！取った自分の幽霊も一緒に消えた…' : '💥相手が道連れに巻き込まれた！相手の幽霊も消えたよ';
+  if (res.captured) {
+    if (mine) return res.captured.type === 'G' ? '相手の良い幽霊😇を取った！' : 'それは悪い幽霊😈だった…';
+    return res.captured.type === 'G' ? 'あなたの良い幽霊😇が取られた…' : 'あなたの悪い幽霊😈を相手が取ってくれた！';
+  }
+  return null;
+}
+
+function doPlayerMove(mv) {
+  const res = applyMove(cfg, board, capturedList, removedList, mv);
+  selected = null;
+  if (res.escaped) { render(); endGame('P', '脱出成功！'); return; }
+  const w = winner(cfg, capturedList, null);
+  if (w) { render(); endGame(w); return; }
+  statusEl.textContent = describe(res, true) || '相手の番…';
+  render();
+  setTimeout(cpuTurn, 700);
+}
+
+function cpuTurn() {
+  if (phase !== 'play') return;
+  cpuTurnCount++;
+  // CPUの透視：数ターンに1回、いちばん奥まで進んでいる相手の正体を1つ知る
+  if (optPeek && cpuPeek > 0 && cpuTurnCount % 4 === 2) {
+    let target = null;
+    for (let r = 0; r < cfg.size; r++) for (let c = 0; c < cfg.size; c++) {
+      const p = board[r][c];
+      if (p && p.side === 'P' && !(p.id in cpuKnown)) { target = p; r = cfg.size; break; }
+    }
+    if (target) { cpuKnown[target.id] = target.type; cpuPeek--; }
+  }
+  const mv = cpuChooseMove(cfg, board, capturedList, { fog: optFog, known: cpuKnown, sees: cpuSees });
+  if (!mv) { endGame('P'); return; }
+  const res = applyMove(cfg, board, capturedList, removedList, mv);
+  if (res.escaped) { render(); endGame('C', '相手の良い幽霊が脱出…！'); return; }
+  const w = winner(cfg, capturedList, null);
+  if (w) { render(); endGame(w); return; }
+  statusEl.textContent = describe(res, false) || 'あなたの番だよ';
+  render();
+}
+
+function endGame(w, note) {
+  phase = 'over';
+  peekMode = false;
+  document.getElementById('peekBtn').style.display = 'none';
+  render();
+  statusEl.textContent = (w === 'P' ? '🎉 あなたの勝ち！' : '相手の勝ち…') + (note ? '（' + note + '）' : '') + '　相手の正体を公開したよ';
+  startBtn.textContent = 'もう一度遊ぶ';
+  startBtn.style.display = '';
+}
+
+document.getElementById('peekBtn').addEventListener('click', () => {
+  if (phase !== 'play' || playerPeek <= 0) return;
+  peekMode = !peekMode;
+  statusEl.textContent = peekMode ? '🔍透視モード：正体を知りたい相手の幽霊をタップしてね' : 'あなたの番だよ';
+  updatePeekBtn();
+});
+document.getElementById('optFog').addEventListener('click', (e) => {
+  if (phase === 'play') return;
+  optFog = !optFog;
+  e.target.textContent = '🌫 霧：' + (optFog ? 'ON' : 'OFF');
+  e.target.classList.toggle('active', optFog);
+  setRules();
+});
+document.getElementById('optPeek').addEventListener('click', (e) => {
+  if (phase === 'play') return;
+  optPeek = !optPeek;
+  e.target.textContent = '🔍 透視：' + (optPeek ? 'ON' : 'OFF');
+  e.target.classList.toggle('active', optPeek);
+  setRules();
+});
+randomBtn.addEventListener('click', setupBoard);
+startBtn.addEventListener('click', () => {
+  if (phase === 'over') { startBtn.textContent = 'この配置で対戦開始'; setupBoard(); return; }
+  startGame();
+});
+document.querySelectorAll('.trait-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    if (phase !== 'setup') return;
+    pendingTrait = pendingTrait === b.dataset.trait ? null : b.dataset.trait;
+    document.querySelectorAll('.trait-btn').forEach(x => x.classList.toggle('active', x.dataset.trait === pendingTrait));
+  });
+});
+document.getElementById('modeNormal').addEventListener('click', () => {
+  originalMode = false; cfg = makeCfg(6);
+  document.getElementById('modeNormal').classList.add('active');
+  document.getElementById('modeOriginal').classList.remove('active');
+  startBtn.textContent = 'この配置で対戦開始';
+  setupBoard();
+});
+document.getElementById('modeOriginal').addEventListener('click', () => {
+  originalMode = true; cfg = makeCfg(8);
+  document.getElementById('modeOriginal').classList.add('active');
+  document.getElementById('modeNormal').classList.remove('active');
+  startBtn.textContent = 'この配置で対戦開始';
+  setupBoard();
+});
+
+setupBoard();
+</script>
+</body>
+</html>
