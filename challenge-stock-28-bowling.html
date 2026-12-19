@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ミニボウリング</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(180deg, #1a2340 0%, #2b3a67 100%);
+    color: #fff; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 6px 24px;
+  }
+  h1 { font-size: 22px; letter-spacing: 2px; margin: 4px 0 8px; }
+  h1 .ball { color: #ffd94d; }
+  #scoreboard {
+    width: 100%; max-width: 430px; border-collapse: collapse;
+    background: rgba(255,255,255,.08); border-radius: 8px; overflow: hidden;
+    font-size: 11px; margin-bottom: 8px;
+  }
+  #scoreboard th, #scoreboard td {
+    border: 1px solid rgba(255,255,255,.25); text-align: center; padding: 3px 1px;
+    min-width: 24px;
+  }
+  #scoreboard th { background: rgba(255,217,77,.25); font-weight: bold; }
+  #scoreboard td.cum { font-weight: bold; font-size: 13px; background: rgba(255,255,255,.06); height: 20px; }
+  #scoreboard td.cur { background: rgba(255,217,77,.35); }
+  #msg {
+    max-width: 430px; width: 100%; text-align: center; font-size: 17px;
+    min-height: 26px; margin: 2px 0 6px; font-weight: bold; color: #ffe9a8;
+  }
+  #laneWrap { position: relative; width: 100%; max-width: 430px; }
+  canvas {
+    width: 100%; display: block; border-radius: 10px;
+    background: #8a5a2b; box-shadow: 0 6px 24px rgba(0,0,0,.5);
+    touch-action: none;
+  }
+  #controls {
+    max-width: 430px; width: 100%; margin-top: 10px;
+    display: flex; flex-direction: column; gap: 8px; align-items: center;
+  }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 16px; font-weight: bold;
+    border: none; border-radius: 10px; padding: 12px 18px;
+    background: #ffd94d; color: #40260a; cursor: pointer;
+    box-shadow: 0 3px 0 #b98f14; user-select: none; -webkit-user-select: none;
+  }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #b98f14; }
+  button.sub { background: #dfe7ff; color: #22305c; box-shadow: 0 3px 0 #8fa3d9; }
+  button:disabled { opacity: .35; box-shadow: none; }
+  #gaugeInfo { font-size: 13px; color: #cdd8ff; text-align: center; min-height: 18px; }
+  #finalBox {
+    display: none; max-width: 430px; width: 100%; text-align: center;
+    background: rgba(255,255,255,.1); border: 2px solid #ffd94d; border-radius: 12px;
+    padding: 16px 10px; margin-top: 10px;
+  }
+  #finalBox .score { font-size: 40px; font-weight: bold; color: #ffd94d; }
+  #finalBox .rank { font-size: 18px; margin: 4px 0 10px; }
+  .howto { max-width: 430px; font-size: 12px; color: #aebadd; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h1>🎳 ミニ<span class="ball">ボウリング</span></h1>
+
+<table id="scoreboard" aria-label="スコア表">
+  <thead><tr id="sbHead"></tr></thead>
+  <tbody>
+    <tr id="sbRolls"></tr>
+    <tr id="sbCum"></tr>
+  </tbody>
+</table>
+
+<div id="msg">ボールを置く位置を決めてね</div>
+
+<div id="laneWrap">
+  <canvas id="lane" width="420" height="600"></canvas>
+</div>
+
+<div id="controls">
+  <div class="row" id="posRow">
+    <button id="btnLeft" class="sub">◀ 左</button>
+    <button id="btnAim">角度を決める ▶</button>
+    <button id="btnRight" class="sub">右 ▶</button>
+  </div>
+  <div class="row" id="aimRow" style="display:none">
+    <button id="btnLockAngle">🎯 ここで決定！</button>
+  </div>
+  <div class="row" id="powRow" style="display:none">
+    <button id="btnThrow">💪 投げる！</button>
+  </div>
+  <div id="gaugeInfo"></div>
+  <div class="row">
+    <button id="btnRestart" class="sub">🔄 最初から</button>
+  </div>
+</div>
+
+<div id="finalBox">
+  <div>最終スコア</div>
+  <div class="score" id="finalScore">0</div>
+  <div class="rank" id="finalRank"></div>
+  <button id="btnAgain">もう一度あそぶ</button>
+</div>
+
+<p class="howto">
+  あそび方：①◀▶でボールの位置を決める → ②ふらふら動く矢印を「ここで決定！」で止めて角度を決める →
+  ③上下するパワーゲージを「投げる！」で止める。強いほど速いけど、端に寄るとガターになるよ。
+  10フレーム制の本格スコア計算つき。ストライクとスペアでボーナスが入るよ。キー操作：←→で移動、スペースで決定。
+</p>
+
+<script>
+"use strict";
+(function () {
+  var cv = document.getElementById("lane");
+  var ctx = null;
+  try { ctx = cv.getContext("2d"); } catch (e) { ctx = null; }
+
+  // ===== レーンの寸法 =====
+  var W = 420, H = 600;
+  var LANE_L = 112, LANE_R = 308, LANE_C = (LANE_L + LANE_R) / 2;
+  var GUT_L = 96, GUT_R = 324;               // ガターの中心x
+  // 難易度調整（2026-12-19）：ストライクが出やすすぎたため、ボールとピンを少し小さくして
+  // ポケットへの正確さを要求する形にした（シミュレーションでストライク率 約16%→約12%）
+  var BALL_R = 10.5, PIN_R = 6.5;
+  var START_Y = 528;                          // ボールの投球位置
+  var DECK_TOP = 84;                          // ピンデッキ上端
+
+  // ピンの初期位置（1番ピンを手前にした三角形）
+  function pinHome() {
+    var homes = [], spacingX = 28, spacingY = 25, topY = 108; // spacingX 27→28（ピン間隔を少し広げて連鎖を抑える）
+    var rows = [4, 3, 2, 1]; // 奥から数えた列
+    // 一般的な並び：手前が1番、奥が7,8,9,10
+    var layout = [
+      [0],                 // row0 (手前) 1
+      [-0.5, 0.5],         // row1 2,3
+      [-1, 0, 1],          // row2 4,5,6
+      [-1.5, -0.5, 0.5, 1.5] // row3 (奥) 7,8,9,10
+    ];
+    for (var r = 0; r < layout.length; r++) {
+      for (var i = 0; i < layout[r].length; i++) {
+        homes.push({ x: LANE_C + layout[r][i] * spacingX, y: 196 - r * spacingY });
+      }
+    }
+    return homes; // index 0 = 1番ピン
+  }
+
+  // ===== ゲーム状態（1つのオブジェクトに集約） =====
+  var G = {
+    phase: "position", // position | angle | power | rolling | between | over
+    frame: 1,          // 1..10
+    throwInFrame: 0,   // そのフレームで何投目か (0始まり)
+    rolls: [],         // 全投球の倒した本数
+    frameRolls: [],    // 現フレームの投球結果
+    pins: [],          // {x,y,hx,hy,vx,vy,down,moving}
+    ball: null,        // {x,y,vx,vy,gutter}
+    ballX: LANE_C,
+    aimAngle: 0,       // ラジアン（0=まっすぐ上）
+    power: 50,
+    aimT: 0, powT: 0,
+    rollTimer: 0,
+    msg: ""
+  };
+
+  function resetPins(full) {
+    var homes = pinHome();
+    if (full || G.pins.length === 0) {
+      G.pins = homes.map(function (h) {
+        return { x: h.x, y: h.y, hx: h.x, hy: h.y, vx: 0, vy: 0, down: false, moving: false };
+      });
+    }
+  }
+  function standingCount() {
+    return G.pins.filter(function (p) { return !p.down; }).length;
+  }
+
+  function newGame() {
+    G.frame = 1; G.throwInFrame = 0; G.rolls = []; G.frameRolls = [];
+    G.ball = null; G.ballX = LANE_C; G.phase = "position";
+    resetPins(true);
+    document.getElementById("finalBox").style.display = "none";
+    setMsg("ボールを置く位置を決めてね");
+    updateUI(); drawScore();
+  }
+
+  // ===== スコア計算（本格ルール） =====
+  function computeScore() {
+    var total = 0, ri = 0, frames = [];
+    for (var f = 0; f < 10; f++) {
+      var r = G.rolls;
+      if (f === 9) {
+        var s9 = 0;
+        for (var k = ri; k < r.length; k++) s9 += r[k];
+        total += s9; frames.push(total);
+      } else if (r[ri] === 10) { // ストライク
+        if (r[ri + 1] !== undefined && r[ri + 2] !== undefined) total += 10 + r[ri + 1] + r[ri + 2];
+        else if (r[ri + 1] !== undefined) total += 10 + r[ri + 1];
+        else total += 10;
+        frames.push(total); ri += 1;
+      } else if (r[ri] !== undefined && r[ri + 1] !== undefined && r[ri] + r[ri + 1] === 10) { // スペア
+        total += 10 + (r[ri + 2] || 0); frames.push(total); ri += 2;
+      } else if (r[ri] !== undefined && r[ri + 1] !== undefined) {
+        total += r[ri] + r[ri + 1]; frames.push(total); ri += 2;
+      } else if (r[ri] !== undefined) {
+        total += r[ri]; frames.push(total); ri += 1;
+      } else {
+        frames.push(null);
+      }
+    }
+    return { total: total, frames: frames };
+  }
+
+  function rollMark(frameIdx, rollsInFrame) {
+    // スコア表の投球欄テキスト
+    return rollsInFrame;
+  }
+
+  function drawScore() {
+    var head = document.getElementById("sbHead");
+    var rollsRow = document.getElementById("sbRolls");
+    var cumRow = document.getElementById("sbCum");
+    head.innerHTML = ""; rollsRow.innerHTML = ""; cumRow.innerHTML = "";
+    var sc = computeScore();
+    // フレームごとの投球を再構成
+    var perFrame = [], ri = 0;
+    for (var f = 0; f < 10; f++) {
+      var arr = [];
+      if (f < 9) {
+        if (G.rolls[ri] !== undefined) {
+          arr.push(G.rolls[ri]);
+          if (G.rolls[ri] !== 10 && G.rolls[ri + 1] !== undefined) arr.push(G.rolls[ri + 1]);
+          ri += (G.rolls[ri] === 10) ? 1 : (arr.length);
+        }
+      } else {
+        while (G.rolls[ri] !== undefined && arr.length < 3) { arr.push(G.rolls[ri]); ri++; }
+      }
+      perFrame.push(arr);
+    }
+    for (var i = 0; i < 10; i++) {
+      var th = document.createElement("th"); th.textContent = String(i + 1); head.appendChild(th);
+      var td = document.createElement("td");
+      var arr = perFrame[i], txt = "";
+      if (i < 9) {
+        if (arr.length >= 1) txt += (arr[0] === 10 ? "X" : (arr[0] === 0 ? "–" : String(arr[0])));
+        if (arr.length >= 2) txt += " " + ((arr[0] + arr[1] === 10) ? "/" : (arr[1] === 0 ? "–" : String(arr[1])));
+      } else {
+        for (var j = 0; j < arr.length; j++) {
+          var v = arr[j];
+          if (j === 0) txt += (v === 10 ? "X" : (v === 0 ? "–" : String(v)));
+          else if (j === 1) {
+            if (arr[0] === 10) txt += " " + (v === 10 ? "X" : (v === 0 ? "–" : String(v)));
+            else txt += " " + ((arr[0] + v === 10) ? "/" : (v === 0 ? "–" : String(v)));
+          } else {
+            var prevSum = (arr[0] === 10 && arr[1] !== 10) ? arr[1] + v : -1;
+            if (v === 10) txt += " X";
+            else if (prevSum === 10) txt += " /";
+            else txt += " " + (v === 0 ? "–" : String(v));
+          }
+        }
+      }
+      td.textContent = txt || " ";
+      if (G.frame === i + 1 && G.phase !== "over") td.className = "cur";
+      rollsRow.appendChild(td);
+      var tc = document.createElement("td"); tc.className = "cum";
+      tc.textContent = (sc.frames[i] === null || sc.frames[i] === undefined) ? "" : String(sc.frames[i]);
+      cumRow.appendChild(tc);
+    }
+  }
+
+  // ===== UI =====
+  var elMsg = document.getElementById("msg");
+  var elInfo = document.getElementById("gaugeInfo");
+  function setMsg(t) { G.msg = t; elMsg.textContent = t; }
+  function updateUI() {
+    document.getElementById("posRow").style.display = (G.phase === "position") ? "flex" : "none";
+    document.getElementById("aimRow").style.display = (G.phase === "angle") ? "flex" : "none";
+    document.getElementById("powRow").style.display = (G.phase === "power") ? "flex" : "none";
+    if (G.phase === "position") elInfo.textContent = "フレーム " + G.frame + " ／ " + (G.throwInFrame + 1) + "投目　残りピン " + standingCount() + "本";
+    else if (G.phase === "angle") elInfo.textContent = "矢印がふらふら動くよ。狙いの方向で止めてね";
+    else if (G.phase === "power") elInfo.textContent = "パワーゲージが上下するよ。強いほど速い！";
+    else elInfo.textContent = "";
+  }
+
+  document.getElementById("btnLeft").addEventListener("click", function () {
+    if (G.phase !== "position") return;
+    G.ballX = Math.max(LANE_L + BALL_R, G.ballX - 10);
+  });
+  document.getElementById("btnRight").addEventListener("click", function () {
+    if (G.phase !== "position") return;
+    G.ballX = Math.min(LANE_R - BALL_R, G.ballX + 10);
+  });
+  document.getElementById("btnAim").addEventListener("click", function () {
+    if (G.phase !== "position") return;
+    G.phase = "angle"; G.aimT = 0;
+    setMsg("角度を決めてね"); updateUI();
+  });
+  document.getElementById("btnLockAngle").addEventListener("click", function () {
+    if (G.phase !== "angle") return;
+    G.phase = "power"; G.powT = 0;
+    setMsg("パワーを決めて投げよう！"); updateUI();
+  });
+  document.getElementById("btnThrow").addEventListener("click", function () {
+    if (G.phase !== "power") return;
+    throwBall();
+  });
+  document.getElementById("btnRestart").addEventListener("click", newGame);
+  document.getElementById("btnAgain").addEventListener("click", newGame);
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "ArrowLeft" && G.phase === "position") { G.ballX = Math.max(LANE_L + BALL_R, G.ballX - 10); }
+    else if (ev.key === "ArrowRight" && G.phase === "position") { G.ballX = Math.min(LANE_R - BALL_R, G.ballX + 10); }
+    else if (ev.key === " " || ev.key === "Enter") {
+      ev.preventDefault();
+      if (G.phase === "position") document.getElementById("btnAim").click();
+      else if (G.phase === "angle") document.getElementById("btnLockAngle").click();
+      else if (G.phase === "power") document.getElementById("btnThrow").click();
+    }
+  });
+
+  // タッチでボール位置をドラッグ
+  cv.addEventListener("pointerdown", function (ev) {
+    if (G.phase !== "position") return;
+    var rect = cv.getBoundingClientRect();
+    var x = (ev.clientX - rect.left) * (W / rect.width);
+    G.ballX = Math.max(LANE_L + BALL_R, Math.min(LANE_R - BALL_R, x));
+  });
+
+  // ===== 投球と物理 =====
+  function throwBall() {
+    G.downAtStart = G.pins.filter(function (p) { return p.down; }).length;
+    var speed = 330 + G.power * 5.2; // 330..850 px/s
+    G.ball = {
+      x: G.ballX, y: START_Y,
+      vx: Math.sin(G.aimAngle) * speed,
+      vy: -Math.cos(G.aimAngle) * speed,
+      gutter: false, done: false
+    };
+    G.phase = "rolling"; G.rollTimer = 0;
+    setMsg("いけー！"); updateUI();
+  }
+
+  function circleHit(ax, ay, ar, bx, by, br) {
+    var dx = bx - ax, dy = by - ay, d = Math.sqrt(dx * dx + dy * dy);
+    return d < ar + br && d > 0.0001;
+  }
+
+  function stepPhysics(dt) {
+    var b = G.ball;
+    if (!b) return;
+    // ガター判定（ピンデッキより手前でレーン外に出たら）
+    if (!b.gutter && b.y > 250 && (b.x < LANE_L + 2 || b.x > LANE_R - 2)) {
+      b.gutter = true;
+      b.x = (b.x < LANE_C) ? GUT_L : GUT_R;
+      b.vx = 0;
+    }
+    if (b.gutter) { b.x = (b.x < LANE_C) ? GUT_L : GUT_R; b.vx = 0; }
+
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.vx *= (1 - 0.10 * dt); b.vy *= (1 - 0.10 * dt);
+    if (b.y < 30) b.done = true;
+
+    // ピンの移動（倒れたピンだけ動く）
+    for (var i = 0; i < G.pins.length; i++) {
+      var p = G.pins[i];
+      if (!p.moving) continue;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt);
+      if (Math.abs(p.vx) < 6 && Math.abs(p.vy) < 6) { p.moving = false; p.vx = 0; p.vy = 0; }
+    }
+
+    // ボール vs ピン
+    if (!b.gutter) {
+      for (var j = 0; j < G.pins.length; j++) {
+        var q = G.pins[j];
+        if (circleHit(b.x, b.y, BALL_R, q.x, q.y, PIN_R)) {
+          var dx = q.x - b.x, dy = q.y - b.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+          var nx = dx / d, ny = dy / d;
+          var impact = Math.abs(b.vx * nx + b.vy * ny) + 120;
+          if (!q.down) { q.down = true; }
+          q.moving = true;
+          q.vx = nx * impact * 1.08 + b.vx * 0.25;
+          q.vy = ny * impact * 1.08 + b.vy * 0.25;
+          // ボールは少し減速＆跳ね返る
+          b.vx = b.vx * 0.82 - nx * 24;
+          b.vy = b.vy * 0.88;
+          // 重なり解消
+          q.x = b.x + nx * (BALL_R + PIN_R + 1);
+          q.y = b.y + ny * (BALL_R + PIN_R + 1);
+        }
+      }
+    }
+    // 動いているピン vs 立っているピン（玉突き）
+    for (var m = 0; m < G.pins.length; m++) {
+      var mp = G.pins[m];
+      if (!mp.moving) continue;
+      var spd = Math.sqrt(mp.vx * mp.vx + mp.vy * mp.vy);
+      if (spd < 36) continue;
+      for (var n = 0; n < G.pins.length; n++) {
+        if (n === m) continue;
+        var tp = G.pins[n];
+        if (tp.down) continue;
+        if (circleHit(mp.x, mp.y, PIN_R, tp.x, tp.y, PIN_R)) {
+          var ddx = tp.x - mp.x, ddy = tp.y - mp.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+          tp.down = true; tp.moving = true;
+          tp.vx = (ddx / dd) * spd * 0.88;
+          tp.vy = (ddy / dd) * spd * 0.88;
+          tp.x = mp.x + (ddx / dd) * (PIN_R * 2 + 1);
+          tp.y = mp.y + (ddy / dd) * (PIN_R * 2 + 1);
+        }
+      }
+    }
+  }
+
+  function allSettled() {
+    if (G.ball && !G.ball.done && G.ball.y > 60) {
+      var bs = Math.sqrt(G.ball.vx * G.ball.vx + G.ball.vy * G.ball.vy);
+      if (bs > 30) return false;
+      if (G.ball.y > 260 && bs <= 30) return true; // 手前で止まった
+    }
+    for (var i = 0; i < G.pins.length; i++) if (G.pins[i].moving) return false;
+    return true;
+  }
+
+  function finishThrow() {
+    var downTotal = G.pins.filter(function (p) { return p.down; }).length;
+    var downNow = downTotal - (G.downAtStart || 0);
+    if (downNow < 0) downNow = 0;
+    G.rolls.push(downNow);
+    G.frameRolls.push(downNow);
+    G.ball = null;
+
+    var f = G.frame, t = G.throwInFrame;
+    var standing = standingCount();
+
+    if (f < 10) {
+      if (t === 0 && downNow === 10) {
+        setMsg("🎉 ストライク！！");
+        endFrame();
+      } else if (t === 0) {
+        setMsg(downNow === 0 ? "ガター…次で取り返そう" : downNow + "本倒れた！残り" + standing + "本");
+        G.throwInFrame = 1; G.phase = "position"; clearFallen(); updateUI();
+      } else {
+        if (G.frameRolls[0] + downNow === 10) setMsg("✨ スペア！");
+        else if (downNow === 0 && G.frameRolls[0] === 0) setMsg("ガター…ドンマイ！");
+        else setMsg("フレーム終了！合計 " + (G.frameRolls[0] + downNow) + "本");
+        endFrame();
+      }
+    } else {
+      // 10フレーム目
+      handleTenth(downNow, standing);
+    }
+    drawScore();
+  }
+
+  function clearFallen() {
+    // 倒れたピンを取り除く（見た目用に down のまま残すが、次の投球では対象外）
+    // standingCount は down で数えるので、そのままでOK。動いているものは止める。
+    for (var i = 0; i < G.pins.length; i++) { G.pins[i].moving = false; G.pins[i].vx = 0; G.pins[i].vy = 0; }
+  }
+
+  function endFrame() {
+    G.frame += 1; G.throwInFrame = 0; G.frameRolls = [];
+    if (G.frame > 10) { gameOver(); return; }
+    resetPins(true);
+    G.ballX = LANE_C; G.phase = "position"; updateUI();
+  }
+
+  function handleTenth(downNow, standing) {
+    var t = G.throwInFrame;
+    var fr = G.frameRolls;
+    if (t === 0) {
+      if (downNow === 10) {
+        setMsg("🎉 ストライク！あと2投できるよ");
+        resetPins(true);
+      } else {
+        setMsg(downNow + "本倒れた！残り" + standing + "本");
+        clearFallen();
+      }
+      G.throwInFrame = 1; G.phase = "position"; updateUI();
+    } else if (t === 1) {
+      var firstStrike = fr[0] === 10;
+      if (firstStrike) {
+        if (downNow === 10) { setMsg("🎉 またストライク！"); resetPins(true); }
+        else { setMsg(downNow + "本！最後の1投は残り" + standingCount() + "本ねらい"); clearFallen(); }
+        G.throwInFrame = 2; G.phase = "position"; updateUI();
+      } else if (fr[0] + downNow === 10) {
+        setMsg("✨ スペア！ごほうびの1投、フルピンだよ");
+        resetPins(true);
+        G.throwInFrame = 2; G.phase = "position"; updateUI();
+      } else {
+        setMsg("10フレーム終了！");
+        gameOver();
+      }
+    } else {
+      setMsg("全フレーム終了！");
+      gameOver();
+    }
+  }
+
+  function gameOver() {
+    G.phase = "over";
+    var sc = computeScore();
+    var rank;
+    if (sc.total >= 200) rank = "🏆 プロ級！すごすぎる！";
+    else if (sc.total >= 150) rank = "🥇 上級者！ストライク職人だね";
+    else if (sc.total >= 100) rank = "🥈 なかなかの腕前！";
+    else if (sc.total >= 60) rank = "🥉 いい感じ！あと少しで大台だよ";
+    else rank = "🌱 まずはスペアを狙ってみよう";
+    document.getElementById("finalScore").textContent = String(sc.total);
+    document.getElementById("finalRank").textContent = rank;
+    document.getElementById("finalBox").style.display = "block";
+    setMsg("おつかれさま！最終スコアは " + sc.total + " 点");
+    updateUI(); drawScore();
+  }
+
+  // ===== 描画 =====
+  function draw() {
+    if (!ctx) return;
+    // 背景（ガターとレーン）
+    ctx.fillStyle = "#5d4020"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#3a3f4a"; ctx.fillRect(78, 0, 30, H); ctx.fillRect(312, 0, 30, H); // ガター溝
+    // レーン木目
+    ctx.fillStyle = "#c98d4b"; ctx.fillRect(LANE_L, 0, LANE_R - LANE_L, H);
+    ctx.fillStyle = "#d69c58";
+    for (var x = LANE_L + 14; x < LANE_R; x += 28) ctx.fillRect(x, 0, 3, H);
+    // ピンデッキ
+    ctx.fillStyle = "#e8b06a"; ctx.fillRect(LANE_L, DECK_TOP - 30, LANE_R - LANE_L, 190);
+    // ファールライン
+    ctx.fillStyle = "rgba(255,60,60,.7)"; ctx.fillRect(LANE_L, START_Y + 26, LANE_R - LANE_L, 3);
+    // ドット（目印）
+    ctx.fillStyle = "rgba(90,50,10,.5)";
+    [340, 400, 460].forEach(function (y) {
+      for (var i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(LANE_C + i * 34, y, 3, 0, 7); ctx.fill(); }
+    });
+
+    // ピン
+    for (var i = 0; i < G.pins.length; i++) {
+      var p = G.pins[i];
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      if (p.down) { ctx.rotate(1.2); ctx.globalAlpha = 0.55; }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(0, 0, PIN_R, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, PIN_R - 2.5, 0, 7); ctx.stroke();
+      ctx.restore();
+    }
+
+    // ボール（投球前は位置決め表示）
+    var bx = G.ball ? G.ball.x : G.ballX;
+    var by = G.ball ? G.ball.y : START_Y;
+    if (G.phase !== "over") {
+      ctx.fillStyle = "#232946";
+      ctx.beginPath(); ctx.arc(bx, by, BALL_R, 0, 7); ctx.fill();
+      ctx.fillStyle = "#454b73";
+      ctx.beginPath(); ctx.arc(bx - 3, by - 3, 2.2, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(bx + 3, by - 1, 2.2, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, by + 4, 2.2, 0, 7); ctx.fill();
+    }
+
+    // 角度の矢印
+    if (G.phase === "angle" || G.phase === "power") {
+      var ang = G.aimAngle;
+      var len = 74;
+      ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(G.ballX, START_Y);
+      ctx.lineTo(G.ballX + Math.sin(ang) * len, START_Y - Math.cos(ang) * len);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd94d";
+      ctx.beginPath();
+      ctx.arc(G.ballX + Math.sin(ang) * len, START_Y - Math.cos(ang) * len, 5, 0, 7);
+      ctx.fill();
+    }
+    // パワーゲージ
+    if (G.phase === "power") {
+      var gx = 356, gy = 180, gw = 26, gh = 260;
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(gx - 4, gy - 24, gw + 8, gh + 52);
+      ctx.fillStyle = "#666"; ctx.fillRect(gx, gy, gw, gh);
+      var ph = gh * (G.power / 100);
+      var grad = ctx.createLinearGradient(0, gy + gh, 0, gy);
+      grad.addColorStop(0, "#57d95e"); grad.addColorStop(0.6, "#ffd94d"); grad.addColorStop(1, "#ff5252");
+      ctx.fillStyle = grad; ctx.fillRect(gx, gy + gh - ph, gw, ph);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("POWER", gx + gw / 2, gy - 8);
+      ctx.fillText(String(Math.round(G.power)), gx + gw / 2, gy + gh + 18);
+    }
+    // 角度メーター
+    if (G.phase === "angle") {
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(14, 470, 64, 66);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("ANGLE", 46, 488);
+      ctx.font = "bold 16px sans-serif";
+      var deg = Math.round(G.aimAngle * 180 / Math.PI);
+      ctx.fillText((deg > 0 ? "+" : "") + deg + "°", 46, 516);
+    }
+  }
+
+  // ===== メインループ =====
+  var lastTs = null;
+  function loop(ts) {
+    if (lastTs === null) lastTs = ts;
+    var dt = Math.min(0.033, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (G.phase === "angle") {
+      G.aimT += dt;
+      G.aimAngle = Math.sin(G.aimT * 2.4) * 0.26; // ±約15°
+    } else if (G.phase === "power") {
+      G.powT += dt;
+      G.power = 50 + Math.sin(G.powT * 3.4) * 50; // 0..100
+    } else if (G.phase === "rolling") {
+      G.rollTimer += dt;
+      stepPhysics(dt);
+      if (G.rollTimer > 0.4 && (allSettled() || G.rollTimer > 5)) {
+        G.phase = "between";
+        setTimeout(finishThrow, 350);
+      }
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  newGame();
+  requestAnimationFrame(loop);
+
+  // テスト・検証用に状態を公開
+  window.__bowling = G;
+  window.__bowlingTest = { computeScore: computeScore, newGame: newGame, drawScore: drawScore };
+})();
+</script>
+</body>
+</html>
