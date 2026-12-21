@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>割り勘計算</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(160deg, #1d3557 0%, #457b9d 60%, #a8dadc 130%);
+    color: #f1faee; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 28px;
+  }
+  h1 { font-size: 1.5rem; margin: 6px 0 2px; letter-spacing: .1em; }
+  .sub { font-size: .8rem; opacity: .8; margin-bottom: 14px; }
+  .panel {
+    background: rgba(255,255,255,.96); color: #1d3557;
+    border-radius: 16px; padding: 16px; width: min(92vw, 400px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  label { font-size: .82rem; font-weight: bold; display: block; margin: 12px 0 6px; }
+  label:first-child { margin-top: 0; }
+  .money-row { display: flex; align-items: center; gap: 8px; }
+  .money-row input {
+    flex: 1; font-size: 1.4rem; padding: 10px 12px; border: 2px solid #a8dadc;
+    border-radius: 10px; font-family: inherit; text-align: right; min-width: 0;
+  }
+  .people-row { display: flex; align-items: center; gap: 10px; }
+  .people-row button {
+    width: 44px; height: 44px; border-radius: 50%; border: none;
+    background: #457b9d; color: #fff; font-size: 1.3rem; cursor: pointer;
+    font-family: inherit;
+  }
+  .people-row button:active { transform: scale(.93); }
+  .people-row .num { font-size: 1.5rem; font-weight: bold; min-width: 3ch; text-align: center; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    border: 2px solid #a8dadc; background: #fff; color: #1d3557;
+    border-radius: 999px; padding: 7px 13px; font-size: .85rem; cursor: pointer;
+    font-family: inherit;
+  }
+  .chip.active { background: #e63946; border-color: #e63946; color: #fff; font-weight: bold; }
+  .result {
+    margin-top: 16px; background: #f1faee; border: 2px dashed #457b9d;
+    border-radius: 12px; padding: 14px; text-align: center;
+  }
+  .result .per { font-size: 2rem; font-weight: bold; color: #e63946; }
+  .result .per small { font-size: .9rem; color: #1d3557; }
+  .result .detail { font-size: .85rem; margin-top: 6px; line-height: 1.7; }
+  .uneven { display: none; margin-top: 6px; }
+  .uneven.show { display: block; }
+  .uneven input {
+    width: 110px; font-size: 1.05rem; padding: 7px 9px; border: 2px solid #a8dadc;
+    border-radius: 8px; font-family: inherit; text-align: right;
+  }
+  .special-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .special-row input {
+    width: 100px; font-size: 1.05rem; padding: 7px 9px; border: 2px solid #a8dadc;
+    border-radius: 8px; font-family: inherit; text-align: right;
+  }
+  .special-row select {
+    font-size: 1rem; padding: 7px 6px; border: 2px solid #a8dadc;
+    border-radius: 8px; font-family: inherit; background: #fff;
+  }
+  .special-row .del {
+    border: none; background: #e63946; color: #fff; border-radius: 8px;
+    padding: 7px 11px; cursor: pointer; font-family: inherit; font-size: .85rem;
+  }
+  .note { font-size: .75rem; opacity: .65; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>🧾 割り勘計算</h1>
+  <div class="sub">合計と人数を入れるだけ</div>
+
+  <div class="panel">
+    <label>合計金額</label>
+    <div class="money-row">
+      <input type="number" id="total" inputmode="numeric" placeholder="0"><span>円</span>
+    </div>
+
+    <label>人数</label>
+    <div class="people-row">
+      <button id="minus">−</button>
+      <span class="num" id="people">4</span><span>人</span>
+      <button id="plus">＋</button>
+    </div>
+
+    <label>端数の扱い</label>
+    <div class="chips" id="roundChips">
+      <button class="chip active" data-mode="up">切り上げ</button>
+      <button class="chip" data-mode="exact">1円単位できっちり</button>
+      <button class="chip" data-mode="down">切り捨て</button>
+    </div>
+    <div class="note" id="roundNote">1人分を100円単位で切り上げ。余りは幹事さんの調整分になるよ</div>
+
+    <label>傾斜をつける</label>
+    <div class="chips" id="unevenChips">
+      <button class="chip active" data-u="none">なし（全員同じ）</button>
+      <button class="chip" data-u="more">1人が多く払う</button>
+      <button class="chip" data-u="less">1人が少なく払う</button>
+    </div>
+    <div class="uneven" id="unevenBox">
+      その人の分の調整額：<input type="number" id="unevenAmt" inputmode="numeric" value="500"> 円
+      <div class="note">例：多く払う人を＋500円にすると、その人だけ500円上乗せして、残りを他の人で割るよ</div>
+    </div>
+
+    <label>個別に払うもの（デザートなど）</label>
+    <div id="specialRows"></div>
+    <button class="chip" id="addSpecial" style="margin-top:6px">＋ デザートなどを追加</button>
+    <div class="note">頼んだ人だけが払う分。合計から先に引いて、残りを全員で割り勘するよ</div>
+
+    <div class="result">
+      <div><span class="per" id="perPerson">0<small> 円</small></span><span style="font-size:.9rem"> ／ 1人（割り勘分）</span></div>
+      <div class="detail" id="detail">金額と人数を入れてね</div>
+    </div>
+  </div>
+
+<script>
+let people = 4, roundMode = 'up', unevenMode = 'none';
+const totalEl = document.getElementById('total');
+const peopleEl = document.getElementById('people');
+const perEl = document.getElementById('perPerson');
+const detailEl = document.getElementById('detail');
+const roundNote = document.getElementById('roundNote');
+const unevenBox = document.getElementById('unevenBox');
+const unevenAmtEl = document.getElementById('unevenAmt');
+
+const ROUND_NOTES = {
+  up: '1人分を100円単位で切り上げ。余りは幹事さんの調整分になるよ',
+  exact: '1円単位まで割り切る。割れない端数は最初の何人かが1円ずつ多くなるよ',
+  down: '1人分を100円単位で切り捨て。足りない分は幹事さんが被る形になるよ',
+};
+
+function yen(n) { return n.toLocaleString('ja-JP') + '円'; }
+
+const specialRowsEl = document.getElementById('specialRows');
+function addSpecialRow() {
+  const row = document.createElement('div');
+  row.className = 'special-row';
+  row.innerHTML = '<input type="number" inputmode="numeric" placeholder="金額" class="sp-amt"> 円 × ' +
+    '<select class="sp-cnt">' + [1,2,3,4,5,6,7,8,9,10].map(n => '<option value="' + n + '">' + n + '人</option>').join('') + '</select>' +
+    ' が頼んだ分 <button class="del">削除</button>';
+  row.querySelector('.del').addEventListener('click', () => { row.remove(); calc(); });
+  row.querySelector('.sp-amt').addEventListener('input', calc);
+  row.querySelector('.sp-cnt').addEventListener('change', calc);
+  specialRowsEl.appendChild(row);
+}
+document.getElementById('addSpecial').addEventListener('click', addSpecialRow);
+
+function getSpecials() {
+  const list = [];
+  specialRowsEl.querySelectorAll('.special-row').forEach(row => {
+    const amt = Math.max(0, Math.floor(Number(row.querySelector('.sp-amt').value) || 0));
+    const cnt = Number(row.querySelector('.sp-cnt').value) || 1;
+    if (amt > 0) list.push({ amt, cnt });
+  });
+  return list;
+}
+
+function calc() {
+  const total = Math.floor(Number(totalEl.value) || 0);
+  const adj = Math.max(0, Math.floor(Number(unevenAmtEl.value) || 0));
+  if (total <= 0 || people <= 0) {
+    perEl.innerHTML = '0<small> 円</small>';
+    detailEl.textContent = '金額と人数を入れてね';
+    return;
+  }
+  const specials = getSpecials();
+  const specialsTotal = specials.reduce((s, x) => s + x.amt * x.cnt, 0);
+  const orderers = specials.reduce((s, x) => s + x.cnt, 0);
+  const splitTotal = Math.max(0, total - specialsTotal);
+
+  let special = null; // 傾斜対象の1人の金額
+  let restTotal = splitTotal, restPeople = people;
+  if (unevenMode !== 'none' && people >= 2) {
+    const baseEven = Math.floor(splitTotal / people);
+    special = unevenMode === 'more' ? baseEven + adj : Math.max(0, baseEven - adj);
+    restTotal = splitTotal - special;
+    restPeople = people - 1;
+  }
+  let others, collectedSplit, lines = [];
+  if (roundMode === 'exact') {
+    const base = Math.floor(restTotal / restPeople);
+    const rem = restTotal - base * restPeople;
+    others = base;
+    collectedSplit = special !== null ? special + restTotal : restTotal;
+    lines.push('割り勘分：' + yen(base) + (rem > 0 ? '（うち' + rem + '人は ' + yen(base + 1) + '）' : ''));
+    perEl.innerHTML = yen(base).replace('円', '<small> 円</small>');
+  } else {
+    const raw = restTotal / restPeople;
+    others = roundMode === 'up' ? Math.ceil(raw / 100) * 100 : Math.floor(raw / 100) * 100;
+    collectedSplit = (special || 0) + others * restPeople;
+    perEl.innerHTML = yen(others).replace('円', '<small> 円</small>');
+    if (special !== null) lines.push('調整した1人：割り勘分 ' + yen(special));
+    lines.push('割り勘分（他の人）：' + yen(others) + ' × ' + restPeople + '人');
+  }
+  if (specials.length > 0) {
+    if (orderers > people) {
+      lines.push('⚠ 個別アイテムを頼んだ人数が、全員の人数を超えてるよ');
+    }
+    specials.forEach(x => {
+      lines.push('個別 ' + yen(x.amt) + ' × ' + x.cnt + '人 → 頼んだ人は割り勘分＋' + yen(x.amt) + ' で合計 ' + yen(others + x.amt) + ' ずつ');
+    });
+  }
+  const collected = collectedSplit + specialsTotal;
+  const diff = collected - total;
+  lines.push('集まる合計：' + yen(collected) + '（会計 ' + yen(total) +
+    (diff > 0 ? '、' + yen(diff) + ' 余る' : diff < 0 ? '、' + yen(-diff) + ' 足りない' : '、ぴったり') + '）');
+  detailEl.innerHTML = lines.join('<br>');
+}
+
+document.getElementById('minus').addEventListener('click', () => { if (people > 1) { people--; peopleEl.textContent = people; calc(); } });
+document.getElementById('plus').addEventListener('click', () => { if (people < 99) { people++; peopleEl.textContent = people; calc(); } });
+totalEl.addEventListener('input', calc);
+unevenAmtEl.addEventListener('input', calc);
+document.querySelectorAll('#roundChips .chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    document.querySelectorAll('#roundChips .chip').forEach(c => c.classList.remove('active'));
+    ch.classList.add('active');
+    roundMode = ch.dataset.mode;
+    roundNote.textContent = ROUND_NOTES[roundMode];
+    calc();
+  });
+});
+document.querySelectorAll('#unevenChips .chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    document.querySelectorAll('#unevenChips .chip').forEach(c => c.classList.remove('active'));
+    ch.classList.add('active');
+    unevenMode = ch.dataset.u;
+    unevenBox.classList.toggle('show', unevenMode !== 'none');
+    calc();
+  });
+});
+calc();
+</script>
+</body>
+</html>
