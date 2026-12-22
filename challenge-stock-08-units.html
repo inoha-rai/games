@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>単位変換ツール</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(160deg, #3a2d5c 0%, #6a5acd 60%, #a5c8f0 130%);
+    color: #f4f1ff; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 28px;
+  }
+  h1 { font-size: 1.5rem; margin: 6px 0 2px; letter-spacing: .08em; }
+  .sub { font-size: .8rem; opacity: .85; margin-bottom: 14px; }
+  .panel {
+    background: rgba(255,255,255,.97); color: #2d2350;
+    border-radius: 16px; padding: 16px; width: min(94vw, 420px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .cat {
+    border: 2px solid #c9c2f0; background: #fff; color: #2d2350;
+    border-radius: 999px; padding: 7px 13px; font-size: .88rem; cursor: pointer;
+    font-family: inherit;
+  }
+  .cat.active { background: #6a5acd; border-color: #6a5acd; color: #fff; font-weight: bold; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row select {
+    flex: 1; min-width: 0; font-size: 1rem; padding: 10px 8px;
+    border: 2px solid #c9c2f0; border-radius: 10px; font-family: inherit; background: #fff;
+  }
+  .row input {
+    flex: 1.2; min-width: 0; font-size: 1.3rem; padding: 10px 10px; text-align: right;
+    border: 2px solid #c9c2f0; border-radius: 10px; font-family: inherit;
+  }
+  .swap {
+    width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
+    background: #ff8c42; color: #fff; font-size: 1.2rem; font-family: inherit;
+    margin: 10px auto; display: block;
+  }
+  .swap:active { transform: scale(.92) rotate(180deg); }
+  .result {
+    margin-top: 12px; background: #f2efff; border: 2px dashed #6a5acd;
+    border-radius: 12px; padding: 14px; text-align: center;
+  }
+  .result .big { font-size: 1.9rem; font-weight: bold; color: #d35400; }
+  .result .formula { font-size: .82rem; opacity: .7; margin-top: 4px; }
+  .all { margin-top: 14px; width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .all td { padding: 6px 8px; border-bottom: 1px solid #e5e0fa; }
+  .all td.v { text-align: right; font-weight: bold; }
+  .all tr.hl td { background: #fff3e0; }
+</style>
+</head>
+<body>
+  <h1>🔄 単位変換ツール</h1>
+  <div class="sub">長さ・重さ・温度・面積・体積・速さ</div>
+
+  <div class="panel">
+    <div class="cats" id="cats"></div>
+
+    <div class="row">
+      <input type="number" id="val" inputmode="decimal" value="1">
+      <select id="fromSel"></select>
+    </div>
+    <button class="swap" id="swap" title="入れ替え">⇅</button>
+    <div class="row">
+      <select id="toSel" style="flex:1"></select>
+    </div>
+
+    <div class="result">
+      <div class="big" id="big">—</div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <table class="all" id="allTable"></table>
+  </div>
+
+<script>
+const CATS = {
+  length: { label: '📏 長さ', base: 'm', units: {
+    mm: { n: 'ミリメートル (mm)', f: 0.001 }, cm: { n: 'センチメートル (cm)', f: 0.01 },
+    m: { n: 'メートル (m)', f: 1 }, km: { n: 'キロメートル (km)', f: 1000 },
+    inch: { n: 'インチ', f: 0.0254 }, ft: { n: 'フィート', f: 0.3048 },
+    yd: { n: 'ヤード', f: 0.9144 }, mile: { n: 'マイル', f: 1609.344 } } },
+  weight: { label: '⚖️ 重さ', base: 'kg', units: {
+    mg: { n: 'ミリグラム (mg)', f: 0.000001 }, g: { n: 'グラム (g)', f: 0.001 },
+    kg: { n: 'キログラム (kg)', f: 1 }, t: { n: 'トン (t)', f: 1000 },
+    oz: { n: 'オンス', f: 0.028349523125 }, lb: { n: 'ポンド', f: 0.45359237 } } },
+  temp: { label: '🌡️ 温度', base: 'C', units: {
+    C: { n: '摂氏 (°C)' }, F: { n: '華氏 (°F)' }, K: { n: 'ケルビン (K)' } } },
+  area: { label: '⬛ 面積', base: 'm2', units: {
+    m2: { n: '平方メートル (㎡)', f: 1 }, tsubo: { n: '坪', f: 3.305785 },
+    a: { n: 'アール (a)', f: 100 }, ha: { n: 'ヘクタール (ha)', f: 10000 },
+    km2: { n: '平方キロメートル (㎢)', f: 1000000 },
+    acre: { n: 'エーカー', f: 4046.8564224 } } },
+  volume: { label: '🧴 体積', base: 'L', units: {
+    mL: { n: 'ミリリットル (mL)', f: 0.001 }, L: { n: 'リットル (L)', f: 1 },
+    go: { n: '合', f: 0.18039 }, sho: { n: '升', f: 1.8039 },
+    gal: { n: 'ガロン（米）', f: 3.785411784 }, m3: { n: '立方メートル (㎥)', f: 1000 } } },
+  speed: { label: '🚗 速さ', base: 'kmh', units: {
+    kmh: { n: 'キロメートル毎時 (km/h)', f: 1 }, ms: { n: 'メートル毎秒 (m/s)', f: 3.6 },
+    mph: { n: 'マイル毎時 (mph)', f: 1.609344 }, kn: { n: 'ノット', f: 1.852 } } },
+};
+let cat = 'length';
+
+const catsEl = document.getElementById('cats');
+const fromSel = document.getElementById('fromSel');
+const toSel = document.getElementById('toSel');
+const valEl = document.getElementById('val');
+const bigEl = document.getElementById('big');
+const formulaEl = document.getElementById('formula');
+const allEl = document.getElementById('allTable');
+
+function fmt(x) {
+  if (!isFinite(x)) return '—';
+  if (x === 0) return '0';
+  const ax = Math.abs(x);
+  let s;
+  if (ax >= 1e12 || ax < 1e-6) s = x.toExponential(4);
+  else s = parseFloat(x.toPrecision(8)).toString();
+  const parts = s.split('.');
+  parts[0] = Number(parts[0]).toLocaleString('ja-JP');
+  return parts.join('.');
+}
+
+function toBase(v, unit) {
+  if (cat === 'temp') {
+    if (unit === 'C') return v;
+    if (unit === 'F') return (v - 32) * 5 / 9;
+    return v - 273.15; // K
+  }
+  return v * CATS[cat].units[unit].f;
+}
+function fromBase(b, unit) {
+  if (cat === 'temp') {
+    if (unit === 'C') return b;
+    if (unit === 'F') return b * 9 / 5 + 32;
+    return b + 273.15; // K
+  }
+  return b / CATS[cat].units[unit].f;
+}
+
+function renderCats() {
+  catsEl.innerHTML = '';
+  Object.entries(CATS).forEach(([key, c]) => {
+    const b = document.createElement('button');
+    b.className = 'cat' + (key === cat ? ' active' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => { cat = key; setupUnits(); });
+    catsEl.appendChild(b);
+  });
+}
+
+function setupUnits() {
+  renderCats();
+  const units = Object.keys(CATS[cat].units);
+  const fill = (sel, def) => {
+    sel.innerHTML = '';
+    units.forEach(u => {
+      const o = document.createElement('option');
+      o.value = u; o.textContent = CATS[cat].units[u].n;
+      sel.appendChild(o);
+    });
+    sel.value = def;
+  };
+  fill(fromSel, CATS[cat].base);
+  fill(toSel, units.find(u => u !== CATS[cat].base) || units[0]);
+  calc();
+}
+
+function calc() {
+  const v = Number(valEl.value);
+  const from = fromSel.value, to = toSel.value;
+  if (valEl.value === '' || isNaN(v)) { bigEl.textContent = '—'; formulaEl.textContent = ''; allEl.innerHTML = ''; return; }
+  const base = toBase(v, from);
+  const out = fromBase(base, to);
+  bigEl.textContent = fmt(v) + ' ' + shortName(from) + ' = ' + fmt(out) + ' ' + shortName(to);
+  if (cat === 'temp') {
+    formulaEl.textContent = from === 'F' && to === 'C' ? '計算式：(°F − 32) × 5/9' :
+      from === 'C' && to === 'F' ? '計算式：°C × 9/5 ＋ 32' :
+      (from === 'K' || to === 'K') ? '計算式：K = °C ＋ 273.15' : '';
+  } else {
+    const ratio = CATS[cat].units[from].f / CATS[cat].units[to].f;
+    formulaEl.textContent = '1 ' + shortName(from) + ' = ' + fmt(ratio) + ' ' + shortName(to);
+  }
+  // 一覧（ハイライトは変換先）
+  let rows = '';
+  Object.keys(CATS[cat].units).forEach(u => {
+    rows += '<tr' + (u === to ? ' class="hl"' : '') + '><td>' + CATS[cat].units[u].n + '</td><td class="v">' + fmt(fromBase(base, u)) + '</td></tr>';
+  });
+  allEl.innerHTML = rows;
+}
+function shortName(u) {
+  return CATS[cat].units[u].n.replace(/.*\((.*)\)/, '$1') === CATS[cat].units[u].n
+    ? CATS[cat].units[u].n : CATS[cat].units[u].n.match(/\((.*)\)/)[1];
+}
+
+document.getElementById('swap').addEventListener('click', () => {
+  const t = fromSel.value; fromSel.value = toSel.value; toSel.value = t; calc();
+});
+fromSel.addEventListener('change', calc);
+toSel.addEventListener('change', calc);
+valEl.addEventListener('input', calc);
+setupUnits();
+</script>
+</body>
+</html>
