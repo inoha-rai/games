@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>かんたん家計簿</title>
+<style>
+  /* ===== 全体の見た目 ===== */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; background: #fdf6ec; color: #4a3728; padding: 16px; max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 24px; text-align: center; margin: 8px 0 4px; }
+  .sub { text-align: center; font-size: 13px; color: #a08b76; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(120, 84, 50, .10); }
+  .card h2 { font-size: 16px; margin-bottom: 10px; }
+
+  /* ===== モード切替 ===== */
+  .mode-row { display: flex; gap: 8px; }
+  .mode-btn { flex: 1; padding: 12px 6px; border: 2px solid #e8d9c4; background: #fffaf3; border-radius: 12px; font-size: 15px; font-weight: bold; color: #8a6d4f; cursor: pointer; }
+  .mode-btn.active { background: #ff9f68; border-color: #ff9f68; color: #fff; }
+  .mode-desc { font-size: 12px; color: #a08b76; margin-top: 8px; line-height: 1.5; }
+
+  /* ===== 月の移動と合計 ===== */
+  .month-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .month-row button { width: 38px; height: 38px; border-radius: 50%; border: none; background: #ffe3c9; font-size: 18px; cursor: pointer; color: #b06a28; }
+  .month-label { font-size: 18px; font-weight: bold; }
+  .totals { display: flex; gap: 8px; text-align: center; }
+  .totals > div { flex: 1; background: #fffaf3; border-radius: 10px; padding: 8px 2px; }
+  .totals .t-label { font-size: 11px; color: #a08b76; }
+  .totals .t-value { font-size: 16px; font-weight: bold; }
+  .t-out { color: #e2603f; } .t-in { color: #3f9e63; } .t-bal { color: #4a3728; }
+
+  /* ===== 円グラフ ===== */
+  .chart-wrap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  canvas#pie { width: 170px; height: 170px; }
+  .legend { flex: 1; min-width: 170px; font-size: 13px; }
+  .legend-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  .legend-row .l-name { flex: 1; }
+  .legend-row .l-amt { font-weight: bold; }
+  .legend-row .l-pct { color: #a08b76; width: 44px; text-align: right; }
+  .no-data { text-align: center; color: #c4ae95; font-size: 13px; padding: 12px 0; }
+
+  /* ===== 入力フォーム ===== */
+  .type-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .type-btn { flex: 1; padding: 9px; border-radius: 10px; border: 2px solid #e8d9c4; background: #fff; font-size: 14px; font-weight: bold; cursor: pointer; color: #8a6d4f; }
+  .type-btn.out.active { background: #e2603f; border-color: #e2603f; color: #fff; }
+  .type-btn.in.active { background: #3f9e63; border-color: #3f9e63; color: #fff; }
+  .type-btn.invest.active { background: #4f83cc; border-color: #4f83cc; color: #fff; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { padding: 7px 12px; border-radius: 999px; border: 2px solid #e8d9c4; background: #fff; font-size: 13px; cursor: pointer; }
+  .chip.active { color: #fff; font-weight: bold; }
+  .form-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  input[type="date"], input[type="number"], input[type="text"] { padding: 10px; border: 2px solid #e8d9c4; border-radius: 10px; font-size: 15px; background: #fff; color: #4a3728; }
+  input[type="date"] { flex: 0 0 150px; }
+  input[type="number"] { flex: 1; }
+  input[type="text"] { width: 100%; }
+  .add-btn { width: 100%; padding: 13px; border: none; border-radius: 12px; background: #ff9f68; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; }
+  .add-btn:active { opacity: .8; }
+  .warn { color: #e2603f; font-size: 12px; min-height: 16px; margin-bottom: 4px; }
+
+  /* ===== 履歴リスト ===== */
+  .entry { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px dashed #efe2cf; font-size: 14px; }
+  .entry:last-child { border-bottom: none; }
+  .entry .e-date { color: #a08b76; font-size: 12px; width: 44px; flex-shrink: 0; }
+  .entry .e-cat { flex-shrink: 0; font-size: 12px; color: #fff; padding: 2px 8px; border-radius: 999px; }
+  .entry .e-memo { flex: 1; color: #7a6248; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry .e-amt { font-weight: bold; flex-shrink: 0; }
+  .entry .del { border: none; background: none; color: #d8c3a5; font-size: 16px; cursor: pointer; flex-shrink: 0; }
+
+  /* ===== カテゴリ管理 ===== */
+  .cat-manage { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .cat-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #fff; padding: 4px 6px 4px 10px; border-radius: 999px; }
+  .cat-tag button { border: none; background: rgba(255,255,255,.35); color: #fff; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; font-size: 11px; line-height: 1; }
+  .cat-add-row { display: flex; gap: 8px; }
+  .cat-add-row input { flex: 1; }
+  .cat-add-row button { padding: 10px 14px; border: none; border-radius: 10px; background: #8a6d4f; color: #fff; font-weight: bold; cursor: pointer; }
+  .note { font-size: 12px; color: #a08b76; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<h1>🧾 かんたん家計簿</h1>
+<p class="sub">つけたら円グラフでふりかえれるよ</p>
+
+<!-- ===== ページ切替（月／年） ===== -->
+<div class="mode-row" style="margin-bottom:14px;">
+  <button class="mode-btn active" id="tabMonth">月ごと</button>
+  <button class="mode-btn" id="tabYear">年間</button>
+</div>
+
+<div id="pageMonth">
+<!-- ===== 月の合計と円グラフ ===== -->
+<div class="card">
+  <div class="month-row">
+    <button id="prevMonth">‹</button>
+    <div class="month-label" id="monthLabel"></div>
+    <button id="nextMonth">›</button>
+  </div>
+  <div class="totals">
+    <div><div class="t-label">支出</div><div class="t-value t-out" id="totalOut">¥0</div></div>
+    <div><div class="t-label">収入</div><div class="t-value t-in" id="totalIn">¥0</div></div>
+    <div><div class="t-label">投資</div><div class="t-value" style="color:#4f83cc;" id="totalInvest">¥0</div></div>
+    <div><div class="t-label">残高</div><div class="t-value t-bal" id="totalBal">¥0</div></div>
+  </div>
+  <h2 style="margin-top:14px;">支出と投資の内訳</h2>
+  <div class="chart-wrap">
+    <canvas id="pie" width="340" height="340"></canvas>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+
+<!-- ===== 入力フォーム ===== -->
+<div class="card">
+  <h2>つける</h2>
+  <div class="type-row">
+    <button class="type-btn out" id="typeOut">支出</button>
+    <button class="type-btn in" id="typeIn">収入</button>
+    <button class="type-btn invest" id="typeInvest">投資</button>
+  </div>
+  <p class="note" id="investNote" style="display:none; margin-bottom:8px;">投資は「使ったお金」じゃなく資産への移動だから、支出とは別枠で記録するよ。円グラフには支出と一緒に表示して、残高からは引いて計算するね。配当や売却益は「収入」のその他収入で入れてね。</p>
+  <div class="cat-chips" id="catChips"></div>
+  <div class="form-row">
+    <input type="date" id="inDate">
+    <input type="number" id="inAmount" placeholder="金額（円）" min="0" inputmode="numeric">
+  </div>
+  <div class="form-row">
+    <input type="text" id="inMemo" placeholder="メモ（任意）例：スーパーで買い物">
+  </div>
+  <p class="warn" id="warn"></p>
+  <button class="add-btn" id="addEntry">＋ 追加する</button>
+  <button class="add-btn" id="cancelEdit" style="display:none; background:#c4ae95; margin-top:8px;">編集をやめる</button>
+</div>
+
+<!-- ===== 毎月の固定費 ===== -->
+<div class="card">
+  <h2>固定費（毎月・年払い）</h2>
+  <p class="note" style="margin-bottom:10px;">家賃・ローン・保険みたいに決まって出ていくものを登録しておくと、ボタン1つでその月分・その年分を入れられるよ。年払いは年間のページからも入れられるよ。</p>
+  <div id="fixedList"></div>
+  <div class="form-row" style="margin-top:10px;">
+    <select id="fixedCat" style="flex:1; padding:10px; border:2px solid #e8d9c4; border-radius:10px; font-size:15px; background:#fff; color:#4a3728;"></select>
+  </div>
+  <div class="form-row">
+    <input type="text" id="fixedName" placeholder="名前（例：家賃）" style="flex:1;">
+    <input type="number" id="fixedAmount" placeholder="金額（円）" min="0" inputmode="numeric" style="flex:1;">
+  </div>
+  <div class="form-row">
+    <select id="fixedFreq" style="flex:0 0 110px; padding:10px; border:2px solid #e8d9c4; border-radius:10px; font-size:15px; background:#fff; color:#4a3728;">
+      <option value="monthly">毎月</option>
+      <option value="yearly">毎年</option>
+    </select>
+    <input type="number" id="fixedMonth" placeholder="何月" min="1" max="12" inputmode="numeric" style="flex:0 0 90px; display:none;">
+    <input type="number" id="fixedDay" placeholder="何日" min="1" max="31" inputmode="numeric" style="flex:0 0 90px;">
+    <span class="note" style="align-self:center;">に引き落とし・支払い</span>
+  </div>
+  <p class="warn" id="fixedWarn"></p>
+  <button class="add-btn" id="addFixed" style="background:#8a6d4f;">＋ 固定費を登録する</button>
+  <button class="add-btn" id="applyFixed" style="margin-top:8px;">表示中の月に固定費を入れる</button>
+  <p class="note" id="applyMsg" style="margin-top:6px;"></p>
+</div>
+
+
+<!-- ===== 履歴 ===== -->
+<div class="card">
+  <h2>この月の履歴</h2>
+  <p class="note" style="margin-bottom:6px;">履歴をタップすると変更できるよ。ゴミ箱は削除。</p>
+  <div id="entryList"></div>
+</div>
+
+<!-- ===== カテゴリ管理 ===== -->
+<div class="card">
+  <h2>カテゴリの管理</h2>
+  <div class="cat-manage" id="catManage"></div>
+  <div class="cat-add-row">
+    <input type="text" id="newCatName" placeholder="新しいカテゴリ名">
+    <button id="addCat">追加</button>
+  </div>
+  <p class="note" style="margin:10px 0 6px;">追加の例（タップでそのまま追加できるよ）</p>
+  <div class="cat-chips" id="exampleChips"></div>
+  <p class="note" style="margin-top:10px;">カテゴリを消すと、そのカテゴリの履歴は「その他」に移るよ。データはこの端末の中（localStorage）に保存されるよ。</p>
+</div>
+
+</div>
+
+<div id="pageYear" style="display:none;">
+<!-- ===== 年間の収支 ===== -->
+<div class="card">
+  <div class="month-row">
+    <button id="prevYear">‹</button>
+    <div class="month-label" id="yearLabel"></div>
+    <button id="nextYear">›</button>
+  </div>
+  <div class="totals">
+    <div><div class="t-label">年間支出</div><div class="t-value t-out" id="yearOut">¥0</div></div>
+    <div><div class="t-label">年間収入</div><div class="t-value t-in" id="yearIn">¥0</div></div>
+    <div><div class="t-label">年間投資</div><div class="t-value" style="color:#4f83cc;" id="yearInvest">¥0</div></div>
+    <div><div class="t-label">年間収支</div><div class="t-value t-bal" id="yearBal">¥0</div></div>
+  </div>
+  <div id="yearTable" style="margin-top:12px;"></div>
+  <button class="add-btn" id="applyYearly" style="margin-top:10px;">この年の年払いを入れる</button>
+  <p class="note" id="applyYearlyMsg" style="margin-top:6px;"></p>
+  <h2 style="margin-top:14px;">年間の支出と投資の内訳</h2>
+  <div class="chart-wrap">
+    <canvas id="pieYear" width="340" height="340"></canvas>
+    <div class="legend" id="legendYear"></div>
+  </div>
+</div>
+
+</div>
+
+<!-- ===== データの移動（書き出し・読み込み） ===== -->
+<div class="card">
+  <h2>データの移動</h2>
+  <p class="note" style="margin-bottom:10px;">今の履歴をそのまま別のスマホに移せるよ。移したい相手には、この家計簿のファイルと、下の「書き出し」で作るデータの両方を渡してね。</p>
+  <button class="add-btn" id="exportBtn" style="background:#8a6d4f;">データを書き出す</button>
+  <textarea id="dataText" placeholder="書き出すとここにデータが出るよ。読み込むときは、もらったデータをここに貼ってね" style="width:100%; height:90px; margin-top:10px; padding:10px; border:2px solid #e8d9c4; border-radius:10px; font-size:12px;"></textarea>
+  <div class="form-row" style="margin-top:8px;">
+    <button class="add-btn" id="copyBtn" style="flex:1;">コピーする</button>
+    <button class="add-btn" id="downloadBtn" style="flex:1; background:#c4ae95;">ファイルで保存</button>
+  </div>
+  <button class="add-btn" id="importBtn" style="margin-top:8px;">データを読み込む</button>
+  <p class="note" style="margin-top:8px;">LINEで送るなら：「データを書き出す」→「コピーする」→ LINEの入力欄に長押しで貼り付け、が一番簡単だよ。もらった側は、メッセージを長押しでコピーして、この欄に貼ってから「データを読み込む」を押してね。ファイルで保存した場合は、スマホの「ダウンロード」の中に入るよ（LINEの＋ボタン→ファイルから選べる）。</p>
+  <input type="file" id="importFile" accept=".json,.txt" style="display:none;">
+  <button class="add-btn" id="pickFileBtn" style="background:#c4ae95; margin-top:8px;">ファイルから読み込む</button>
+  <p class="warn" id="dataMsg" style="margin-top:6px;"></p>
+</div>
+
+<script>
+"use strict";
+/* =========================================================
+   かんたん家計簿
+   - 誰でもある出費のカテゴリが最初から入っている
+   - カテゴリはあとから増やせて、追加の「例」チップも用意した
+   - 月ごとに支出の円グラフを表示する
+   ========================================================= */
+
+// カテゴリに使う色のパレット（追加されたカテゴリには順番に割り当てる）
+const PALETTE = ["#ff9f68", "#e2603f", "#3f9e63", "#4f83cc", "#9b6dd6", "#e5b83b",
+                 "#56b8b0", "#e57fa1", "#7a9e43", "#8a6d4f", "#5b7fa6", "#c4553b"];
+
+// 初期カテゴリ（誰でもある出費を最初から入れておく）
+const PRESET = ["食費", "家賃", "光熱費", "通信費", "交通費", "日用品", "保険", "医療・健康", "交際費", "娯楽", "教育", "その他"];
+// カテゴリ追加の例（タップで追加できる候補）
+const EXAMPLES = ["推し活", "ゲーム・課金", "投資", "サブスク", "ペット費用", "旅費", "衣服・美容", "車・バイク", "本・漫画", "趣味", "プレゼント"];
+const INCOME_CATS = ["給料・バイト", "仕送り", "その他収入"];
+// 投資専用のカテゴリ（支出のカテゴリとは別にする）
+const INVEST_CATS = ["NISA", "投資信託", "株式", "債券", "不動産", "暗号資産", "その他投資"];
+
+// ===== 保存データ（localStorage） =====
+const KEY = "kakeibo_v1";
+let data = load();
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      // 旧形式（モード別カテゴリ）からの移行：シンプル側のカテゴリを引き継ぐ
+      if (d.cats && !Array.isArray(d.cats)) d.cats = (d.cats.simple || PRESET.slice());
+      // 「誰でもある出費」を保つため、初期カテゴリの不足分を補う
+      // （並びは初期カテゴリの順＋自分で足したもの、「その他」は最後）
+      const stored = d.cats || [];
+      const extras = stored.filter(c => !PRESET.includes(c));
+      d.cats = PRESET.filter(c => c !== "その他").concat(extras, ["その他"]);
+      delete d.mode;
+      return d;
+    }
+  } catch (e) { /* 読み込み失敗時は初期化する */ }
+  return { cats: PRESET.slice(), entries: [] };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+
+// ===== 画面の状態 =====
+let viewYear, viewMonth;                 // 表示中の月
+let selType = "out";                     // 入力中：支出 or 収入
+let selCat = null;                       // 入力中：選んだカテゴリ
+{
+  const now = new Date();
+  viewYear = now.getFullYear(); viewMonth = now.getMonth();
+}
+
+// 色の割り当て：カテゴリ名から安定して色を決める（支出カテゴリは出現順に記録）
+const colorMap = {};
+function colorOf(name) {
+  if (name === "その他収入") return "#3f9e63";
+  if (!colorMap[name]) {
+    const used = Object.keys(colorMap).length;
+    colorMap[name] = PALETTE[used % PALETTE.length];
+  }
+  return colorMap[name];
+}
+// 既存カテゴリに先に色を割り当てておく（順番を安定させるため）
+PRESET.concat(EXAMPLES).concat(INVEST_CATS).forEach(colorOf);
+
+const $ = id => document.getElementById(id);
+const yen = n => "¥" + n.toLocaleString("ja-JP");
+
+// ===== 種別（支出／収入）切替 =====
+function renderType() {
+  $("typeOut").classList.toggle("active", selType === "out");
+  $("typeIn").classList.toggle("active", selType === "in");
+  $("typeInvest").classList.toggle("active", selType === "invest");
+  $("investNote").style.display = selType === "invest" ? "block" : "none";
+  selCat = null;
+  renderCats();
+}
+$("typeOut").onclick = () => { selType = "out"; renderType(); };
+$("typeIn").onclick = () => { selType = "in"; renderType(); };
+$("typeInvest").onclick = () => { selType = "invest"; renderType(); };
+
+// 現在の入力対象カテゴリ一覧（支出／収入／投資で別々のカテゴリを使う）
+function currentCats() {
+  if (selType === "in") return INCOME_CATS;
+  if (selType === "invest") return INVEST_CATS;
+  return data.cats;
+}
+
+// ===== カテゴリのチップ表示 =====
+function renderCats() {
+  const wrap = $("catChips"); wrap.innerHTML = "";
+  currentCats().forEach(name => {
+    const b = document.createElement("button");
+    b.className = "chip" + (selCat === name ? " active" : "");
+    b.textContent = name;
+    if (selCat === name) { b.style.background = colorOf(name); b.style.borderColor = colorOf(name); }
+    b.onclick = () => { selCat = name; renderCats(); };
+    wrap.appendChild(b);
+  });
+}
+
+// ===== カテゴリ管理（追加・削除） =====
+function renderManage() {
+  const wrap = $("catManage"); wrap.innerHTML = "";
+  data.cats.forEach(name => {
+    const tag = document.createElement("span");
+    tag.className = "cat-tag"; tag.style.background = colorOf(name);
+    tag.innerHTML = name + (name === "その他" ? "" : ' <button title="削除">×</button>');
+    const btn = tag.querySelector("button");
+    if (btn) btn.onclick = () => deleteCat(name);
+    wrap.appendChild(tag);
+  });
+  renderFixed();   // 固定費のカテゴリ選択肢も最新の状態にそろえる
+}
+function deleteCat(name) {
+  if (!confirm("カテゴリ「" + name + "」を消す？（履歴は「その他」に移るよ）")) return;
+  data.cats = data.cats.filter(c => c !== name);
+  data.entries.forEach(e => { if (e.cat === name) e.cat = "その他"; });
+  if (selCat === name) selCat = null;
+  save(); renderCats(); renderManage(); renderExamples(); renderMonth();
+}
+// カテゴリを追加する共通処理（手入力・例タップの両方から使う）
+function addCat(name) {
+  if (data.cats.includes(name)) { alert("そのカテゴリはもうあるよ"); return; }
+  // 「その他」は最後に保つ
+  const idx = data.cats.indexOf("その他");
+  if (idx >= 0) data.cats.splice(idx, 0, name); else data.cats.push(name);
+  colorOf(name);
+  save(); renderCats(); renderManage(); renderExamples();
+}
+$("addCat").onclick = () => {
+  const name = $("newCatName").value.trim();
+  if (!name) return;
+  addCat(name);
+  $("newCatName").value = "";
+};
+// 追加の例チップ（まだ追加していないものだけ出す）
+function renderExamples() {
+  const wrap = $("exampleChips"); wrap.innerHTML = "";
+  EXAMPLES.filter(name => !data.cats.includes(name)).forEach(name => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = "＋ " + name;
+    b.onclick = () => addCat(name);
+    wrap.appendChild(b);
+  });
+  if (wrap.innerHTML === "") wrap.innerHTML = '<span class="note">例は全部追加済みだよ</span>';
+}
+
+// ===== 履歴の追加・編集・削除 =====
+let editingIdx = null;   // 編集中の履歴の番号（nullなら新規追加モード）
+// 履歴をタップするとフォームに読み込んで編集モードに入る
+function startEdit(idx) {
+  const e = data.entries[idx];
+  if (!e) return;
+  editingIdx = idx;
+  selType = e.type;
+  renderType();            // renderTypeはカテゴリ選択をリセットするので、その後にカテゴリを戻す
+  selCat = e.cat;
+  renderCats();
+  $("inDate").value = e.date;
+  $("inAmount").value = e.amount;
+  $("inMemo").value = e.memo || "";
+  $("warn").textContent = "";
+  $("addEntry").textContent = "✎ 変更を保存する";
+  $("cancelEdit").style.display = "block";
+  // フォームまでスクロールする
+  $("addEntry").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function endEdit() {
+  editingIdx = null;
+  $("addEntry").textContent = "＋ 追加する";
+  $("cancelEdit").style.display = "none";
+  $("inAmount").value = ""; $("inMemo").value = "";
+}
+$("cancelEdit").onclick = endEdit;
+$("addEntry").onclick = () => {
+  const amount = parseInt($("inAmount").value, 10);
+  const date = $("inDate").value;
+  if (!selCat) { $("warn").textContent = "カテゴリを選んでね"; return; }
+  if (!date) { $("warn").textContent = "日付を選んでね"; return; }
+  if (!amount || amount <= 0) { $("warn").textContent = "金額を入れてね"; return; }
+  $("warn").textContent = "";
+  const rec = { date, type: selType, cat: selCat, amount, memo: $("inMemo").value.trim() };
+  if (editingIdx !== null) {
+    data.entries[editingIdx] = rec;   // 編集モード：元の履歴を置き換える
+    endEdit();
+  } else {
+    data.entries.push(rec);           // 新規追加
+    $("inAmount").value = ""; $("inMemo").value = "";
+  }
+  save();
+  // 対象の月を表示する
+  const d = new Date(date + "T00:00:00");
+  viewYear = d.getFullYear(); viewMonth = d.getMonth();
+  renderMonth();
+};
+function deleteEntry(idx) {
+  data.entries.splice(idx, 1);
+  if (editingIdx === idx) endEdit();
+  else if (editingIdx !== null && editingIdx > idx) editingIdx--;
+  save(); renderMonth();
+}
+
+// ===== 月の表示（合計・円グラフ・履歴） =====
+function monthEntries() {
+  return data.entries
+    .map((e, i) => ({ ...e, _idx: i }))
+    .filter(e => {
+      const d = new Date(e.date + "T00:00:00");
+      return d.getFullYear() === viewYear && d.getMonth() === viewMonth;
+    });
+}
+function renderMonth() {
+  $("monthLabel").textContent = viewYear + "年" + (viewMonth + 1) + "月";
+  const list = monthEntries();
+  const out = list.filter(e => e.type === "out");
+  const inc = list.filter(e => e.type === "in");
+  const inv = list.filter(e => e.type === "invest");
+  const sumOut = out.reduce((s, e) => s + e.amount, 0);
+  const sumIn = inc.reduce((s, e) => s + e.amount, 0);
+  const sumInvest = inv.reduce((s, e) => s + e.amount, 0);
+  $("totalOut").textContent = yen(sumOut);
+  $("totalIn").textContent = yen(sumIn);
+  $("totalInvest").textContent = yen(sumInvest);
+  // 残高（現金ベース）＝ 収入 − 支出 − 投資（投資は資産に移った分、現金からは引く）
+  const balCash = sumIn - sumOut - sumInvest;
+  $("totalBal").textContent = (balCash < 0 ? "−" : "") + yen(Math.abs(balCash));
+  drawPieInto("pie", "legend", out.concat(inv), sumOut + sumInvest, "支出＋投資", "この月の支出・投資はまだないよ");
+  renderList(list);
+  renderYear();
+}
+function drawPie(out, sumOut) { drawPieInto("pie", "legend", out, sumOut, "支出合計", "この月の支出はまだないよ"); }
+// 円グラフ描画（月用・年用で共通）
+function drawPieInto(cvId, legendId, out, sumOut, centerLabel, emptyMsg) {
+  const cv = $(cvId), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const legend = $(legendId); legend.innerHTML = "";
+  if (sumOut === 0) {
+    legend.innerHTML = '<p class="no-data">' + emptyMsg + '</p>';
+    // 空の円を描く
+    ctx.beginPath(); ctx.arc(170, 170, 150, 0, Math.PI * 2);
+    ctx.fillStyle = "#f3e7d3"; ctx.fill();
+    return;
+  }
+  // カテゴリごとに合計する
+  const byCat = {};
+  out.forEach(e => { byCat[e.cat] = (byCat[e.cat] || 0) + e.amount; });
+  const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  // 円グラフを描く
+  let start = -Math.PI / 2;
+  rows.forEach(([name, amt]) => {
+    const angle = (amt / sumOut) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(170, 170);
+    ctx.arc(170, 170, 150, start, start + angle);
+    ctx.closePath();
+    ctx.fillStyle = colorOf(name);
+    ctx.fill();
+    start += angle;
+    // 凡例
+    const row = document.createElement("div");
+    row.className = "legend-row";
+    row.innerHTML = '<span class="dot" style="background:' + colorOf(name) + '"></span>' +
+      '<span class="l-name">' + name + '</span>' +
+      '<span class="l-amt">' + yen(amt) + '</span>' +
+      '<span class="l-pct">' + Math.round(amt / sumOut * 100) + '%</span>';
+    legend.appendChild(row);
+  });
+  // 真ん中をくり抜いてドーナツ型にする＋合計表示
+  ctx.beginPath(); ctx.arc(170, 170, 88, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff"; ctx.fill();
+  ctx.fillStyle = "#a08b76"; ctx.font = "24px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(centerLabel, 170, 162);
+  ctx.fillStyle = "#4a3728"; ctx.font = "bold 30px sans-serif";
+  ctx.fillText(yen(sumOut), 170, 198);
+}
+
+// ===== 年間の表示（合計・月別表・円グラフ） =====
+let viewYearY = new Date().getFullYear();   // 年間表示の対象年
+function renderYear() {
+  $("yearLabel").textContent = viewYearY + "年の収支";
+  const list = data.entries.filter(e => new Date(e.date + "T00:00:00").getFullYear() === viewYearY);
+  const out = list.filter(e => e.type === "out");
+  const inc = list.filter(e => e.type === "in");
+  const inv = list.filter(e => e.type === "invest");
+  const sumOut = out.reduce((s, e) => s + e.amount, 0);
+  const sumIn = inc.reduce((s, e) => s + e.amount, 0);
+  const sumInvestY = inv.reduce((s, e) => s + e.amount, 0);
+  $("yearOut").textContent = yen(sumOut);
+  $("yearIn").textContent = yen(sumIn);
+  $("yearInvest").textContent = yen(sumInvestY);
+  // 年間収支も現金ベース（収入 − 支出 − 投資）
+  const balCashY = sumIn - sumOut - sumInvestY;
+  $("yearBal").textContent = (balCashY < 0 ? "−¥" : "¥") + Math.abs(balCashY).toLocaleString("ja-JP");
+  // 月別の表（支出・収入・投資・収支）
+  let html = '<div style="display:flex;font-size:12px;color:#a08b76;padding:4px 2px;border-bottom:2px solid #efe2cf;">' +
+    '<span style="width:36px;">月</span><span style="flex:1;text-align:right;">支出</span>' +
+    '<span style="flex:1;text-align:right;">収入</span><span style="flex:1;text-align:right;">投資</span><span style="flex:1;text-align:right;">収支</span></div>';
+  for (let m = 0; m < 12; m++) {
+    const mo = list.filter(e => new Date(e.date + "T00:00:00").getMonth() === m);
+    const o = mo.filter(e => e.type === "out").reduce((s, e) => s + e.amount, 0);
+    const i = mo.filter(e => e.type === "in").reduce((s, e) => s + e.amount, 0);
+    const v = mo.filter(e => e.type === "invest").reduce((s, e) => s + e.amount, 0);
+    const bal = i - o - v;   // 月の収支も現金ベース（投資分も引く）
+    html += '<div style="display:flex;font-size:12px;padding:5px 2px;border-bottom:1px dashed #efe2cf;">' +
+      '<span style="width:36px;">' + (m + 1) + '月</span>' +
+      '<span style="flex:1;text-align:right;color:#e2603f;">' + (o ? yen(o) : "—") + '</span>' +
+      '<span style="flex:1;text-align:right;color:#3f9e63;">' + (i ? yen(i) : "—") + '</span>' +
+      '<span style="flex:1;text-align:right;color:#4f83cc;">' + (v ? yen(v) : "—") + '</span>' +
+      '<span style="flex:1;text-align:right;font-weight:bold;">' + (o || i ? (bal < 0 ? "−¥" : "¥") + Math.abs(bal).toLocaleString("ja-JP") : "—") + '</span></div>';
+  }
+  $("yearTable").innerHTML = html;
+  drawPieInto("pieYear", "legendYear", out.concat(inv), sumOut + sumInvestY, "支出＋投資", "この年の支出・投資はまだないよ");
+}
+$("prevYear").onclick = () => { viewYearY--; renderYear(); };
+$("nextYear").onclick = () => { viewYearY++; renderYear(); };
+function renderList(list) {
+  const wrap = $("entryList"); wrap.innerHTML = "";
+  if (list.length === 0) { wrap.innerHTML = '<p class="no-data">この月の履歴はまだないよ</p>'; return; }
+  // 新しい日付順に並べる
+  list.slice().sort((a, b) => b.date.localeCompare(a.date) || b._idx - a._idx).forEach(e => {
+    const row = document.createElement("div");
+    row.className = "entry";
+    const day = e.date.slice(5).replace("-", "/");
+    row.innerHTML =
+      '<span class="e-date">' + day + '</span>' +
+      '<span class="e-cat" style="background:' + colorOf(e.cat) + '">' + e.cat + '</span>' +
+      '<span class="e-memo">' + (e.memo || "") + '</span>' +
+      '<span class="e-amt" style="color:' + (e.type === "in" ? "#3f9e63" : e.type === "invest" ? "#4f83cc" : "#e2603f") + '">' +
+        (e.type === "in" ? "+" : e.type === "invest" ? "投 " : "−") + yen(e.amount) + '</span>' +
+      '<button class="del" title="削除">🗑</button>';
+    // ゴミ箱は削除、それ以外の場所をタップしたら編集モードに入る
+    row.querySelector(".del").onclick = (ev) => { ev.stopPropagation(); deleteEntry(e._idx); };
+    row.onclick = () => startEdit(e._idx);
+    row.style.cursor = "pointer";
+    if (e._idx === editingIdx) row.style.background = "#fff3e0";
+    wrap.appendChild(row);
+  });
+}
+$("prevMonth").onclick = () => { viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; } renderMonth(); };
+$("nextMonth").onclick = () => { viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; } renderMonth(); };
+
+// ===== 固定費（登録・削除・月への一括入力） =====
+function renderFixed() {
+  if (!Array.isArray(data.fixed)) data.fixed = [];
+  // カテゴリの選択肢を作る
+  const sel = $("fixedCat");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  data.cats.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    sel.appendChild(o);
+  });
+  if (data.cats.includes(keep)) sel.value = keep;
+  // 登録済みリスト
+  const wrap = $("fixedList"); wrap.innerHTML = "";
+  if (data.fixed.length === 0) { wrap.innerHTML = '<p class="no-data">まだ登録がないよ</p>'; return; }
+  data.fixed.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "entry";
+    const when = f.freq === "yearly" ? '（毎年' + f.month + '月' + f.day + '日）' : '（毎月' + f.day + '日）';
+    row.innerHTML =
+      '<span class="e-cat" style="background:' + colorOf(f.cat) + '">' + f.cat + '</span>' +
+      '<span class="e-memo">' + (f.name || "") + when + '</span>' +
+      '<span class="e-amt" style="color:#e2603f;">−' + yen(f.amount) + '</span>' +
+      '<button class="del" title="削除">🗑</button>';
+    row.querySelector(".del").onclick = () => {
+      data.fixed = data.fixed.filter(x => x.id !== f.id);
+      save(); renderFixed();
+    };
+    wrap.appendChild(row);
+  });
+}
+// 頻度（毎月／毎年）で「何月」入力の表示を切り替える
+$("fixedFreq").onchange = () => {
+  $("fixedMonth").style.display = $("fixedFreq").value === "yearly" ? "block" : "none";
+};
+$("addFixed").onclick = () => {
+  const amount = parseInt($("fixedAmount").value, 10);
+  const day = parseInt($("fixedDay").value, 10);
+  const freq = $("fixedFreq").value;
+  const month = parseInt($("fixedMonth").value, 10);
+  if (!amount || amount <= 0) { $("fixedWarn").textContent = "金額を入れてね"; return; }
+  if (!day || day < 1 || day > 31) { $("fixedWarn").textContent = "日（1〜31）を入れてね"; return; }
+  if (freq === "yearly" && (!month || month < 1 || month > 12)) { $("fixedWarn").textContent = "何月（1〜12）か入れてね"; return; }
+  $("fixedWarn").textContent = "";
+  if (!Array.isArray(data.fixed)) data.fixed = [];
+  data.fixed.push({
+    id: "f" + Date.now() + Math.floor(Math.random() * 1000),
+    cat: $("fixedCat").value,
+    name: $("fixedName").value.trim(),
+    amount, day, freq,
+    month: freq === "yearly" ? month : null
+  });
+  save();
+  $("fixedName").value = ""; $("fixedAmount").value = ""; $("fixedDay").value = ""; $("fixedMonth").value = "";
+  renderFixed();
+};
+// 固定費1件を、指定した年月の履歴に入れる（重複チェック用の印をつける）
+function addFixedEntry(f, year, month1, key) {
+  const lastDay = new Date(year, month1, 0).getDate();   // その月の末日
+  const day = Math.min(f.day, lastDay);
+  data.entries.push({
+    date: year + "-" + String(month1).padStart(2, "0") + "-" + String(day).padStart(2, "0"),
+    type: "out", cat: f.cat, amount: f.amount,
+    memo: f.name || "固定費", fixedKey: key
+  });
+}
+// 表示中の月に、未入力の固定費をまとめて入れる（毎月分＋その月に来る年払い、重複は入れない）
+$("applyFixed").onclick = () => {
+  if (!Array.isArray(data.fixed) || data.fixed.length === 0) {
+    $("applyMsg").textContent = "先に固定費を登録してね";
+    return;
+  }
+  const ym = viewYear + "-" + String(viewMonth + 1).padStart(2, "0");
+  let added = 0;
+  data.fixed.forEach(f => {
+    if (f.freq === "yearly") {
+      if (f.month !== viewMonth + 1) return;                        // 年払いは対象月だけ
+      const key = f.id + "_y" + viewYear;
+      if (data.entries.some(e => e.fixedKey === key)) return;
+      addFixedEntry(f, viewYear, viewMonth + 1, key);
+    } else {
+      const key = f.id + "_" + ym;
+      if (data.entries.some(e => e.fixedKey === key)) return;
+      addFixedEntry(f, viewYear, viewMonth + 1, key);
+    }
+    added++;
+  });
+  save(); renderMonth();
+  $("applyMsg").textContent = added > 0
+    ? viewYear + "年" + (viewMonth + 1) + "月分として " + added + "件入れたよ"
+    : "この月の分はもう全部入ってるよ";
+};
+// 年間のページから、その年の年払いをまとめて入れる
+$("applyYearly").onclick = () => {
+  const yearly = (data.fixed || []).filter(f => f.freq === "yearly");
+  if (yearly.length === 0) {
+    $("applyYearlyMsg").textContent = "年払いの登録がまだないよ（固定費の登録で「毎年」を選んでね）";
+    return;
+  }
+  let added = 0;
+  yearly.forEach(f => {
+    const key = f.id + "_y" + viewYearY;
+    if (data.entries.some(e => e.fixedKey === key)) return;        // 入力済みならスキップ
+    addFixedEntry(f, viewYearY, f.month, key);
+    added++;
+  });
+  save(); renderMonth(); renderYear();
+  $("applyYearlyMsg").textContent = added > 0
+    ? viewYearY + "年分として " + added + "件入れたよ"
+    : "この年の分はもう全部入ってるよ";
+};
+
+// ===== ページ切替（月ごと／年間） =====
+$("tabMonth").onclick = () => {
+  $("pageMonth").style.display = "block"; $("pageYear").style.display = "none";
+  $("tabMonth").classList.add("active"); $("tabYear").classList.remove("active");
+};
+$("tabYear").onclick = () => {
+  $("pageMonth").style.display = "none"; $("pageYear").style.display = "block";
+  $("tabYear").classList.add("active"); $("tabMonth").classList.remove("active");
+  renderYear();
+};
+
+// ===== データの書き出し・読み込み =====
+$("exportBtn").onclick = () => {
+  $("dataText").value = JSON.stringify(data);
+  $("dataMsg").textContent = "書き出したよ。この内容をコピーして渡すか、「ファイルで保存」してね。";
+};
+$("copyBtn").onclick = async () => {
+  const text = $("dataText").value || JSON.stringify(data);
+  $("dataText").value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("dataMsg").textContent = "コピーしたよ！LINEの入力欄を長押しして貼り付けてね。";
+  } catch (e) {
+    // クリップボードが使えない環境では、欄の中身を選んだ状態にして手動コピーを案内する
+    $("dataText").focus();
+    $("dataText").select();
+    $("dataMsg").textContent = "欄の中身が選ばれた状態だよ。そのまま長押しして「コピー」してね。";
+  }
+};
+$("downloadBtn").onclick = () => {
+  const text = $("dataText").value || JSON.stringify(data);
+  const blob = new Blob([text], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "kakeibo-data.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("pickFileBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = () => {
+  const file = $("importFile").files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { $("dataText").value = reader.result; $("dataMsg").textContent = "ファイルを読み込んだよ。内容を確認して「データを読み込む」を押してね。"; };
+  reader.readAsText(file);
+};
+$("importBtn").onclick = () => {
+  let parsed;
+  try {
+    parsed = JSON.parse($("dataText").value.trim());
+  } catch (e) {
+    $("dataMsg").textContent = "データの形が違うみたい。書き出した内容をそのまま貼ってね。";
+    return;
+  }
+  if (!parsed || !Array.isArray(parsed.entries)) {
+    $("dataMsg").textContent = "家計簿のデータじゃないみたいだよ。";
+    return;
+  }
+  if (!confirm("今のデータは上書きされるよ。読み込んでいい？")) return;
+  data = parsed;
+  // 旧形式の移行と初期カテゴリの補完（load と同じ処理）
+  if (data.cats && !Array.isArray(data.cats)) data.cats = (data.cats.simple || PRESET.slice());
+  const extras = (data.cats || []).filter(c => !PRESET.includes(c));
+  data.cats = PRESET.filter(c => c !== "その他").concat(extras, ["その他"]);
+  delete data.mode;
+  if (!Array.isArray(data.fixed)) data.fixed = [];
+  save();
+  selCat = null;
+  renderCats(); renderManage(); renderExamples(); renderFixed(); renderType(); renderMonth();
+  $("dataMsg").textContent = "読み込み完了！履歴が移ったよ。";
+};
+
+// ===== 初期表示 =====
+$("inDate").value = new Date().toISOString().slice(0, 10);
+renderCats();
+renderManage();
+renderExamples();
+renderFixed();
+renderType();
+renderMonth();
+</script>
+</body>
+</html>
