@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フラッシュ暗算</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(160deg, #14213d 0%, #3d5a80 70%, #98c1d9 130%);
+    color: #f4f6fb; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 28px;
+  }
+  h1 { font-size: 1.5rem; margin: 6px 0 2px; letter-spacing: .08em; }
+  .sub { font-size: .8rem; opacity: .85; margin-bottom: 14px; }
+  .panel {
+    background: rgba(255,255,255,.97); color: #14213d;
+    border-radius: 16px; padding: 16px; width: min(94vw, 420px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  label { font-size: .82rem; font-weight: bold; display: block; margin: 12px 0 6px; }
+  label:first-child { margin-top: 0; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    border: 2px solid #b8c7e0; background: #fff; color: #14213d;
+    border-radius: 999px; padding: 7px 13px; font-size: .88rem; cursor: pointer;
+    font-family: inherit;
+  }
+  .chip.active { background: #e63946; border-color: #e63946; color: #fff; font-weight: bold; }
+  .stage {
+    margin-top: 16px; background: #0b1526; border-radius: 14px;
+    height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; position: relative; overflow: hidden;
+  }
+  .stage .num { font-size: 4.2rem; font-weight: bold; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+  .stage .prog { position: absolute; top: 10px; right: 14px; font-size: .85rem; opacity: .8; }
+  .stage .hint { font-size: 1rem; opacity: .85; padding: 0 16px; text-align: center; }
+  .answer-row { display: flex; gap: 8px; margin-top: 14px; }
+  .answer-row input {
+    flex: 1; min-width: 0; font-size: 1.5rem; padding: 10px 12px; text-align: right;
+    border: 2px solid #b8c7e0; border-radius: 10px; font-family: inherit;
+  }
+  .answer-row button, .start-btn {
+    border: none; border-radius: 10px; padding: 12px 20px; font-size: 1rem;
+    font-family: inherit; font-weight: bold; cursor: pointer; color: #fff; background: #3d5a80;
+  }
+  .start-btn { width: 100%; margin-top: 14px; background: #e63946; font-size: 1.1rem; padding: 13px; border-radius: 999px; }
+  button:active { transform: scale(.96); }
+  button:disabled { opacity: .45; pointer-events: none; }
+  .result { margin-top: 14px; text-align: center; font-size: 1rem; line-height: 1.8; min-height: 1.5em; }
+  .result .verdict { font-size: 1.35rem; font-weight: bold; }
+  .result .ok { color: #1e9e62; } .result .ng { color: #e63946; }
+  .result .seq { font-size: .92rem; opacity: .75; word-break: break-all; }
+  .stats { display: flex; gap: 14px; justify-content: center; margin-top: 12px; font-size: .9rem; }
+  .stats b { color: #e63946; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>⚡ フラッシュ暗算</h1>
+  <div class="sub">次々出る数字を全部足して、合計を当てよう</div>
+
+  <div class="panel">
+    <label>桁数</label>
+    <div class="chips" id="digitChips">
+      <button class="chip active" data-d="1">1桁</button>
+      <button class="chip" data-d="2">2桁</button>
+      <button class="chip" data-d="3">3桁</button>
+      <button class="chip" data-d="4">4桁</button>
+    </div>
+    <label>口数（数字の個数）</label>
+    <div class="chips" id="countChips">
+      <button class="chip" data-c="3">3口</button>
+      <button class="chip active" data-c="5">5口</button>
+      <button class="chip" data-c="8">8口</button>
+      <button class="chip" data-c="10">10口</button>
+      <button class="chip" data-c="15">15口</button>
+    </div>
+    <label>表示スピード（1個あたり）</label>
+    <div class="chips" id="speedChips">
+      <button class="chip" data-s="1200">ゆっくり 1.2秒</button>
+      <button class="chip active" data-s="800">ふつう 0.8秒</button>
+      <button class="chip" data-s="500">はやい 0.5秒</button>
+      <button class="chip" data-s="300">⚡最速 0.3秒</button>
+      <button class="chip" data-s="120">👑ギネス級 0.12秒</button>
+    </div>
+
+    <div class="stage">
+      <div class="prog" id="prog"></div>
+      <div class="hint" id="stageHint">スタートを押すと、数字が次々に出るよ</div>
+      <div class="num" id="stageNum"></div>
+    </div>
+
+    <div class="answer-row hidden" id="answerRow">
+      <input type="number" id="answer" inputmode="numeric" placeholder="合計は？">
+      <button id="judgeBtn">答える</button>
+    </div>
+    <button class="start-btn" id="startBtn">▶ スタート</button>
+
+    <div class="result" id="result"></div>
+    <div class="stats">
+      <span>挑戦：<b id="tries">0</b>回</span>
+      <span>正解：<b id="correct">0</b>回</span>
+      <span>連続正解：<b id="streak">0</b></span>
+    </div>
+  </div>
+
+<script>
+let digits = 1, count = 5, speed = 800;
+let sequence = [], timer = null, playing = false;
+let tries = 0, correctCount = 0, streak = 0;
+
+const $ = id => document.getElementById(id);
+const stageNum = $('stageNum'), stageHint = $('stageHint'), prog = $('prog');
+const answerRow = $('answerRow'), answerEl = $('answer'), startBtn = $('startBtn'), resultEl = $('result');
+
+function bindChips(id, attr, set) {
+  document.querySelectorAll('#' + id + ' .chip').forEach(ch => {
+    ch.addEventListener('click', () => {
+      if (playing) return;
+      document.querySelectorAll('#' + id + ' .chip').forEach(c => c.classList.remove('active'));
+      ch.classList.add('active');
+      set(Number(ch.dataset[attr]));
+    });
+  });
+}
+bindChips('digitChips', 'd', v => digits = v);
+bindChips('countChips', 'c', v => count = v);
+bindChips('speedChips', 's', v => speed = v);
+
+function randNum() {
+  const min = digits === 1 ? 1 : Math.pow(10, digits - 1);
+  const max = Math.pow(10, digits) - 1;
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function renderStats() {
+  $('tries').textContent = tries;
+  $('correct').textContent = correctCount;
+  $('streak').textContent = streak;
+}
+
+function start() {
+  if (playing) return;
+  playing = true;
+  sequence = Array.from({ length: count }, randNum);
+  resultEl.innerHTML = '';
+  answerRow.classList.add('hidden');
+  startBtn.disabled = true;
+  answerEl.value = '';
+  let phase = -4; // 3,2,1 countdown, one blank beat, then indices 0..count-1
+  stageHint.textContent = '';
+  const tick = () => {
+    if (phase < 0) {
+      // phase -4,-3,-2 → カウントダウン 3,2,1 ／ phase -1 → 空白の1拍
+      stageNum.textContent = phase === -1 ? '' : String(-phase - 1);
+      prog.textContent = '';
+      const wait = phase === -1 ? 550 : 700;
+      phase++;
+      timer = setTimeout(tick, wait);
+    } else if (phase < count) {
+      stageNum.textContent = sequence[phase].toLocaleString('ja-JP');
+      prog.textContent = (phase + 1) + ' / ' + count;
+      phase++;
+      timer = setTimeout(tick, speed);
+    } else {
+      stageNum.textContent = '？';
+      prog.textContent = '';
+      stageHint.textContent = '合計はいくつ？';
+      answerRow.classList.remove('hidden');
+      answerEl.focus();
+      playing = false;
+    }
+  };
+  tick();
+}
+
+function judge() {
+  const ans = Number(answerEl.value);
+  if (answerEl.value === '' || isNaN(ans)) return;
+  const sum = sequence.reduce((a, b) => a + b, 0);
+  tries++;
+  const seqText = sequence.map(n => n.toLocaleString('ja-JP')).join(' ＋ ');
+  if (ans === sum) {
+    correctCount++; streak++;
+    resultEl.innerHTML = '<div class="verdict ok">⭕ 正解！ ' + sum.toLocaleString('ja-JP') + '</div>' +
+      '<div class="seq">' + seqText + ' ＝ ' + sum.toLocaleString('ja-JP') + '</div>';
+  } else {
+    streak = 0;
+    resultEl.innerHTML = '<div class="verdict ng">❌ 正解は ' + sum.toLocaleString('ja-JP') + ' でした</div>' +
+      '<div class="seq">' + seqText + ' ＝ ' + sum.toLocaleString('ja-JP') + '</div>';
+  }
+  renderStats();
+  answerRow.classList.add('hidden');
+  stageHint.textContent = 'もう一度やるならスタート';
+  startBtn.disabled = false;
+}
+
+startBtn.addEventListener('click', start);
+$('judgeBtn').addEventListener('click', judge);
+answerEl.addEventListener('keydown', e => { if (e.key === 'Enter') judge(); });
+renderStats();
+</script>
+</body>
+</html>
