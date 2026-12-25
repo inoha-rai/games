@@ -268,7 +268,8 @@ function onCellTap(idx) {
     return;
   }
   openCell(idx);
-  msgEl.textContent = "";
+  // クリアまであと何マスかを表示（旗は目印で、掘ることがクリア条件）
+  msgEl.textContent = "あと " + (CELLS - MINES - openedCount) + " マス掘ればクリアだよ。旗は目印だよ。";
   checkWin();
 }
 
