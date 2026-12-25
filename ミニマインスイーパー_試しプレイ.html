@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ミニマインスイーパー</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #1a2a4a; color: #eef2ff;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh;
+  }
+  h1 { font-size: 22px; margin: 4px 0 10px; letter-spacing: .05em; }
+  .panel {
+    background: #24365e; border-radius: 12px; padding: 10px 14px;
+    display: flex; align-items: center; gap: 14px; margin-bottom: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35);
+  }
+  .lcd {
+    background: #101828; color: #ff5252; font-family: "Courier New", monospace;
+    font-weight: bold; font-size: 22px; padding: 2px 8px; border-radius: 6px;
+    min-width: 64px; text-align: center;
+  }
+  .lcd.blue { color: #6ec3ff; }
+  #faceBtn {
+    font-size: 26px; background: #31497a; border: 2px solid #4a6db3;
+    border-radius: 10px; width: 52px; height: 52px; cursor: pointer; color: #fff;
+  }
+  #faceBtn:active { transform: scale(.94); }
+  .modes { display: flex; gap: 8px; margin-bottom: 12px; }
+  .modeBtn {
+    font-size: 16px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+    border: 2px solid #4a6db3; background: #24365e; color: #cfe0ff;
+  }
+  .modeBtn.active { background: #ffd54a; color: #24365e; border-color: #ffd54a; font-weight: bold; }
+  #board {
+    display: grid; grid-template-columns: repeat(9, 1fr);
+    gap: 3px; background: #16233f; padding: 8px; border-radius: 12px;
+    width: min(92vw, 400px);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4);
+    touch-action: manipulation;
+  }
+  .cell {
+    aspect-ratio: 1; border: none; border-radius: 5px;
+    background: #3d5a96; color: #fff;
+    font-size: clamp(14px, 4.5vw, 20px); font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; padding: 0; user-select: none;
+  }
+  .cell:active { filter: brightness(1.2); }
+  .cell.open { background: #c9d4ea; cursor: default; }
+  .cell.mine { background: #e0483e; }
+  .cell.boom { background: #ff2020; }
+  .cell.flag { background: #3d5a96; }
+  .n1 { color: #2456c8; } .n2 { color: #1d8a3a; } .n3 { color: #d42a20; }
+  .n4 { color: #5b2ea6; } .n5 { color: #a33b00; } .n6 { color: #0e7d86; }
+  .n7 { color: #222; }    .n8 { color: #666; }
+  #msg { min-height: 28px; font-size: 17px; margin: 12px 0 4px; text-align: center; }
+  #best { font-size: 14px; color: #9db4e4; min-height: 20px; }
+  .howto {
+    max-width: 420px; font-size: 13.5px; line-height: 1.7; color: #b9c8ea;
+    background: #16233f; border-radius: 10px; padding: 10px 14px; margin-top: 12px;
+  }
+  .howto b { color: #ffd54a; }
+</style>
+</head>
+<body>
+  <h1>💣 ミニマインスイーパー</h1>
+
+  <div class="panel">
+    <div>
+      <div style="font-size:11px;color:#9db4e4;text-align:center;">地雷のこり</div>
+      <div class="lcd" id="mineCount">010</div>
+    </div>
+    <button id="faceBtn" title="もう一度">🙂</button>
+    <div>
+      <div style="font-size:11px;color:#9db4e4;text-align:center;">タイム（秒）</div>
+      <div class="lcd blue" id="timer">000</div>
+    </div>
+  </div>
+
+  <div class="modes">
+    <button class="modeBtn active" id="digMode">⛏️ 掘る</button>
+    <button class="modeBtn" id="flagMode">🚩 旗を立てる</button>
+  </div>
+
+  <div id="board"></div>
+  <div id="msg">マスをタップして掘ってみよう。最初の1手は絶対に安全だよ。</div>
+  <div id="best"></div>
+
+  <div class="howto">
+    <b>あそびかた</b><br>
+    ・9×9のマスに地雷が10個かくれているよ<br>
+    ・掘ると出てくる数字は「まわり8マスにある地雷の数」<br>
+    ・数字を手がかりに、地雷の場所を推理して旗🚩を立てよう<br>
+    ・地雷じゃないマスを全部掘れたらクリア！ 地雷を掘るとゲームオーバー<br>
+    ・PCでは右クリックでも旗が立てられるよ
+  </div>
+
+<script>
+"use strict";
+// ===== ミニマインスイーパー（9x9・地雷10個）=====
+var SIZE = 9;          // 盤面の一辺
+var MINES = 10;        // 地雷の数
+var CELLS = SIZE * SIZE;
+
+var boardEl = document.getElementById("board");
+var mineCountEl = document.getElementById("mineCount");
+var timerEl = document.getElementById("timer");
+var faceBtn = document.getElementById("faceBtn");
+var msgEl = document.getElementById("msg");
+var bestEl = document.getElementById("best");
+var digModeBtn = document.getElementById("digMode");
+var flagModeBtn = document.getElementById("flagMode");
+
+var mineMap = [];      // true なら地雷
+var openMap = [];      // true なら開いている
+var flagMap = [];      // true なら旗
+var numMap = [];       // 周囲の地雷数
+var started = false;   // 地雷配置済みか（初手で配置する）
+var gameOver = false;
+var openedCount = 0;
+var flagCount = 0;
+var seconds = 0;
+var timerId = null;
+var flagModeOn = false;
+var bestTime = null;
+
+function pad3(n) {
+  n = Math.max(0, Math.min(999, n));
+  return ("00" + n).slice(-3);
+}
+
+// 隣接マスのインデックス一覧
+function neighbors(idx) {
+  var r = Math.floor(idx / SIZE), c = idx % SIZE, list = [];
+  for (var dr = -1; dr <= 1; dr++) {
+    for (var dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      var nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) list.push(nr * SIZE + nc);
+    }
+  }
+  return list;
+}
+
+// 初手のマスとその周囲を避けて地雷を配置する
+function placeMines(safeIdx) {
+  var banned = {};
+  banned[safeIdx] = true;
+  neighbors(safeIdx).forEach(function (i) { banned[i] = true; });
+  var placed = 0;
+  while (placed < MINES) {
+    var p = Math.floor(Math.random() * CELLS);
+    if (mineMap[p] || banned[p]) continue;
+    mineMap[p] = true;
+    placed++;
+  }
+  for (var i = 0; i < CELLS; i++) {
+    var cnt = 0;
+    neighbors(i).forEach(function (j) { if (mineMap[j]) cnt++; });
+    numMap[i] = cnt;
+  }
+}
+
+function startTimer() {
+  if (timerId !== null) return;
+  timerId = setInterval(function () {
+    seconds++;
+    timerEl.textContent = pad3(seconds);
+  }, 1000);
+}
+function stopTimer() {
+  if (timerId !== null) { clearInterval(timerId); timerId = null; }
+}
+
+function renderCell(idx) {
+  var cell = boardEl.children[idx];
+  cell.className = "cell";
+  cell.textContent = "";
+  if (flagMap[idx] && !openMap[idx]) {
+    cell.classList.add("flag");
+    cell.textContent = "🚩";
+    return;
+  }
+  if (!openMap[idx]) return;
+  cell.classList.add("open");
+  if (mineMap[idx]) {
+    cell.classList.add("mine");
+    cell.textContent = "💣";
+  } else if (numMap[idx] > 0) {
+    cell.textContent = numMap[idx];
+    cell.classList.add("n" + numMap[idx]);
+  }
+}
+
+function renderInfo() {
+  mineCountEl.textContent = pad3(MINES - flagCount);
+}
+
+// 0のマスは周囲をまとめて開く（フラッドフィル）
+function openCell(idx) {
+  if (openMap[idx] || flagMap[idx]) return;
+  var stack = [idx];
+  while (stack.length) {
+    var cur = stack.pop();
+    if (openMap[cur] || flagMap[cur] || mineMap[cur]) continue;
+    openMap[cur] = true;
+    openedCount++;
+    renderCell(cur);
+    if (numMap[cur] === 0) {
+      neighbors(cur).forEach(function (j) { if (!openMap[j]) stack.push(j); });
+    }
+  }
+}
+
+function checkWin() {
+  if (openedCount === CELLS - MINES) {
+    gameOver = true;
+    stopTimer();
+    faceBtn.textContent = "😎";
+    // 残りの地雷に自動で旗を立てる
+    for (var i = 0; i < CELLS; i++) {
+      if (mineMap[i] && !flagMap[i]) { flagMap[i] = true; flagCount++; renderCell(i); }
+    }
+    renderInfo();
+    var isBest = false;
+    if (bestTime === null || seconds < bestTime) { bestTime = seconds; isBest = true; }
+    bestEl.textContent = "🏆 ベストタイム：" + bestTime + "秒";
+    msgEl.textContent = "🎉 クリア！ " + seconds + "秒で地雷を全部よけたよ！" + (isBest ? " 新記録だよ！" : "");
+  }
+}
+
+function loseGame(hitIdx) {
+  gameOver = true;
+  stopTimer();
+  faceBtn.textContent = "😵";
+  for (var i = 0; i < CELLS; i++) {
+    if (mineMap[i]) {
+      if (flagMap[i]) { openMap[i] = false; }
+      else { openMap[i] = true; }
+      renderCell(i);
+      if (i === hitIdx) boardEl.children[i].classList.add("boom");
+    } else if (flagMap[i]) {
+      // 間違った旗は × で示す
+      boardEl.children[i].textContent = "❌";
+    }
+  }
+  msgEl.textContent = "💥 ドカン…地雷を掘っちゃった。顔ボタンでもう一度挑戦しよう。";
+}
+
+function onCellTap(idx) {
+  if (gameOver) return;
+  if (flagModeOn) { toggleFlag(idx); return; }
+  if (flagMap[idx] || openMap[idx]) return;
+  if (!started) {
+    placeMines(idx);
+    started = true;
+    startTimer();
+  }
+  if (mineMap[idx]) {
+    openMap[idx] = true;
+    renderCell(idx);
+    loseGame(idx);
+    return;
+  }
+  openCell(idx);
+  msgEl.textContent = "";
+  checkWin();
+}
+
+function toggleFlag(idx) {
+  if (gameOver || openMap[idx]) return;
+  flagMap[idx] = !flagMap[idx];
+  flagCount += flagMap[idx] ? 1 : -1;
+  renderCell(idx);
+  renderInfo();
+}
+
+function setMode(flag) {
+  flagModeOn = flag;
+  digModeBtn.classList.toggle("active", !flag);
+  flagModeBtn.classList.toggle("active", flag);
+}
+
+function resetGame() {
+  mineMap = new Array(CELLS).fill(false);
+  openMap = new Array(CELLS).fill(false);
+  flagMap = new Array(CELLS).fill(false);
+  numMap = new Array(CELLS).fill(0);
+  started = false;
+  gameOver = false;
+  openedCount = 0;
+  flagCount = 0;
+  seconds = 0;
+  stopTimer();
+  timerEl.textContent = "000";
+  faceBtn.textContent = "🙂";
+  msgEl.textContent = "マスをタップして掘ってみよう。最初の1手は絶対に安全だよ。";
+  for (var i = 0; i < CELLS; i++) renderCell(i);
+  renderInfo();
+}
+
+function buildBoard() {
+  boardEl.innerHTML = "";
+  for (var i = 0; i < CELLS; i++) {
+    (function (idx) {
+      var b = document.createElement("button");
+      b.className = "cell";
+      b.setAttribute("aria-label", "マス" + (idx + 1));
+      b.addEventListener("click", function () { onCellTap(idx); });
+      b.addEventListener("contextmenu", function (ev) {
+        ev.preventDefault();
+        toggleFlag(idx);
+      });
+      boardEl.appendChild(b);
+    })(i);
+  }
+}
+
+faceBtn.addEventListener("click", resetGame);
+digModeBtn.addEventListener("click", function () { setMode(false); });
+flagModeBtn.addEventListener("click", function () { setMode(true); });
+
+buildBoard();
+resetGame();
+
+// テスト用に内部状態を公開（画面には影響しない）
+window.__msGame = {
+  getState: function () {
+    return {
+      started: started, gameOver: gameOver, openedCount: openedCount,
+      flagCount: flagCount, seconds: seconds,
+      mineMap: mineMap.slice(), openMap: openMap.slice(), flagMap: flagMap.slice(),
+      numMap: numMap.slice(), target: CELLS - MINES
+    };
+  },
+  reset: resetGame
+};
+</script>
+</body>
+</html>
