@@ -295,7 +295,9 @@ function checkRecite() {
   }
   $("step1Area").classList.add("hidden");
   $("step2Area").classList.remove("hidden");
-  $("step2Label").innerHTML = isYamanote() ? "ステップ2：お題の新しい単語を追加してね（しりとりじゃなくてOK・お題の辞書にある単語だけOK）" : "ステップ2：「" + lastKana(chain[chain.length - 1]) + "」から始まる新しい単語を追加してね（お題の辞書にある単語だけOK）";
+  const needK = lastKana(chain[chain.length - 1]);
+  const variantNote = baseKana(needK) !== needK || "はひふへほ".includes(needK) ? "（濁点・半濁点はあってもなくてもOK）" : "";
+  $("step2Label").innerHTML = isYamanote() ? "ステップ2：お題の新しい単語を追加してね（しりとりじゃなくてOK・お題の辞書にある単語だけOK）" : "ステップ2：「" + needK + "」から始まる新しい単語を追加してね" + variantNote + "（お題の辞書にある単語だけOK）";
   setMsg("全部言えた！ すごい！ 次は新しい単語を追加してね", "good");
   $("newWordInput").focus();
 }
