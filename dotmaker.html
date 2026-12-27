@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ドット絵メーカー</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; background: #f2f4fa; color: #2c3350; min-height: 100vh; padding: 16px; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 1.4em; color: #4353a8; }
+  .sub { text-align: center; color: #8b93b8; font-size: .85em; margin: 4px 0 12px; }
+  .card { background: #fff; border: 2px solid #d5dbf0; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  button { padding: 8px 12px; border: 2px solid #c3cbe8; background: #fff; border-radius: 10px; font-size: .9em; font-weight: bold; color: #4353a8; cursor: pointer; }
+  button.on { background: #4353a8; color: #fff; border-color: #4353a8; }
+  button:active { transform: scale(.97); }
+  select, input[type=color] { padding: 6px; border: 2px solid #c3cbe8; border-radius: 8px; background: #fff; }
+  input[type=color] { width: 52px; height: 38px; padding: 2px; cursor: pointer; }
+  .palette { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+  .sw { width: 24px; height: 24px; border-radius: 6px; border: 2px solid #d5dbf0; cursor: pointer; padding: 0; }
+  .pal-label { width: 100%; font-size: .75em; font-weight: bold; color: #8b93b8; margin-top: 4px; }
+  .sw.on { border-color: #4353a8; box-shadow: 0 0 0 2px #aab6e8; }
+  .boardWrap { overflow: auto; max-height: 72vh; border-radius: 8px; }
+  canvas#board { display: block; margin: 0 auto; border: 2px solid #c3cbe8; border-radius: 8px; touch-action: none; cursor: crosshair;
+    background-image: conic-gradient(#e8ebf5 25%, #fff 0 50%, #e8ebf5 0 75%, #fff 0); background-size: 16px 16px; }
+  .label { font-size: .85em; font-weight: bold; color: #4353a8; }
+  .note { font-size: .75em; color: #9aa1c0; margin-top: 6px; }
+  .cur { font-size: .9em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎨 ドット絵メーカー</h1>
+  <p class="sub">ゲームの素材づくりに。描いた絵は自動で保存されるよ</p>
+
+  <div class="card">
+    <div class="row">
+      <span class="label">サイズ</span>
+      <select id="sizeSel">
+        <option value="16">16 × 16</option>
+        <option value="24">24 × 24</option>
+        <option value="32">32 × 32</option>
+      </select>
+      <button id="gridBtn" class="on">グリッド線</button>
+      <button id="undoBtn">↩ もどす</button>
+      <button id="clearBtn">ぜんぶ消す</button>
+    </div>
+    <div class="row">
+      <span class="label">道具</span>
+      <button class="tool on" data-tool="pen">✏️ ペン</button>
+      <button class="tool" data-tool="fill">🪣 塗りつぶし</button>
+      <button class="tool" data-tool="erase">🧽 消しゴム</button>
+      <button class="tool" data-tool="pick">💧 スポイト</button>
+      <span class="cur">色：<span id="curColor">⬛</span></span>
+      <input type="color" id="customColor" value="#e74c3c">
+    </div>
+    <div class="palette" id="palette"></div>
+    <div class="row">
+      <span class="label">拡大</span>
+      <button id="zoomOut">－</button>
+      <span id="zoomLabel" class="cur">100%</span>
+      <button id="zoomIn">＋</button>
+      <button class="tool" data-tool="move">✋ 移動</button>
+      <span class="note" style="margin:0">拡大したら✋で表示位置を動かせるよ</span>
+    </div>
+    <div class="boardWrap"><canvas id="board" width="480" height="480"></canvas></div>
+    <div class="row" style="margin-top:10px">
+      <span class="label">PNGで保存</span>
+      <select id="scaleSel">
+        <option value="1">そのまま（ゲーム用）</option>
+        <option value="8">8倍（X投稿・確認用）</option>
+        <option value="16">16倍</option>
+      </select>
+      <button id="saveBtn">💾 ダウンロード</button>
+    </div>
+    <p class="note">消しゴムで消した部分は透明になるよ（PNG保存でも透明のまま）。</p>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ===== 状態 =====
+let N = 16;                    // グリッドの一辺
+let cells = [];                // 各マスの色（nullは透明）
+let color = "#20242e";         // 今の色
+let tool = "pen";              // 今の道具
+let showGrid = true;
+let history = [];              // もどす用に、描く前の状態をためる
+
+const cv = document.getElementById("board");
+const ctx = cv.getContext("2d");
+
+// ===== カラーパレット（100色以上） =====
+// 色相×明るさのグラデーションを基本に、グレー・肌色・パステル・金属色を足して作る
+function hsl(h, s, l) {
+  // HSL→16進カラーへの変換
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const to = v => Math.round(v * 255).toString(16).padStart(2, "0");
+  return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
+}
+const PALETTE_GROUPS = [];
+// グレースケール（白→黒 10段階）
+PALETTE_GROUPS.push({ name: "グレー", colors: [95, 85, 75, 65, 55, 45, 35, 25, 15, 6].map(l => hsl(0, 0, l)) });
+// 肌色（明るい→濃い 8色）
+PALETTE_GROUPS.push({ name: "肌色", colors: [[28, 65, 88], [27, 62, 80], [26, 58, 72], [25, 52, 64], [24, 46, 56], [22, 42, 47], [20, 40, 38], [18, 38, 29]].map(([h, s, l]) => hsl(h, s, l)) });
+// 12色相 × 明るさ6段階（72色）
+[0, 25, 45, 65, 95, 130, 160, 185, 210, 240, 270, 305].forEach(h => {
+  PALETTE_GROUPS.push({ name: "", colors: [82, 68, 55, 43, 32, 22].map(l => hsl(h, 72, l)) });
+});
+// パステル（10色）
+PALETTE_GROUPS.push({ name: "パステル", colors: [0, 36, 72, 108, 144, 180, 216, 252, 288, 324].map(h => hsl(h, 70, 84)) });
+// 金属・蛍光などの特殊色
+PALETTE_GROUPS.push({ name: "特殊", colors: ["#d4af37", "#c0c0c0", "#b87333", "#39ff14", "#00e5ff", "#ff2fb3", "#7c4dff", "#20242e"] });
+
+const palEl = document.getElementById("palette");
+PALETTE_GROUPS.forEach(g => {
+  if (g.name) {
+    const t = document.createElement("div");
+    t.className = "pal-label"; t.textContent = g.name;
+    palEl.appendChild(t);
+  }
+  g.colors.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "sw" + (c === color ? " on" : "");
+    b.style.background = c;
+    b.title = c;
+    b.addEventListener("click", () => setColor(c));
+    palEl.appendChild(b);
+  });
+});
+function setColor(c) {
+  color = c;
+  document.getElementById("curColor").textContent = "⬛";
+  document.getElementById("curColor").style.color = c;
+  [...palEl.children].forEach(b => b.classList.toggle("on", b.style.background && rgbToHex(b.style.background) === c));
+  if (tool === "erase") setTool("pen");
+}
+function rgbToHex(rgb) {
+  const m = rgb.match(/\d+/g); if (!m) return rgb;
+  return "#" + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, "0")).join("");
+}
+document.getElementById("customColor").addEventListener("input", e => setColor(e.target.value));
+
+// ===== 盤面 =====
+function newCells(fill = null) { return new Array(N * N).fill(fill); }
+function snapshot() { history.push(cells.join("|")); if (history.length > 60) history.shift(); }
+function draw() {
+  const s = cv.width / N;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = cells[y * N + x];
+    if (c) { ctx.fillStyle = c; ctx.fillRect(x * s, y * s, s, s); }
+  }
+  if (showGrid) {
+    ctx.strokeStyle = "rgba(90,100,140,.35)"; ctx.lineWidth = 1;
+    for (let i = 0; i <= N; i++) {
+      ctx.beginPath(); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, cv.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * s); ctx.lineTo(cv.width, i * s); ctx.stroke();
+    }
+  }
+}
+function saveLocal() { try { localStorage.setItem("dotmaker", JSON.stringify({ N, cells })); } catch (e) {} }
+function loadLocal() {
+  try {
+    const d = JSON.parse(localStorage.getItem("dotmaker"));
+    if (d && d.cells && d.cells.length === d.N * d.N) { N = d.N; cells = d.cells; document.getElementById("sizeSel").value = String(N); return; }
+  } catch (e) {}
+  cells = newCells();
+}
+
+// 座標→マス番号
+function posOf(e) {
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * N);
+  const y = Math.floor((e.clientY - r.top) / r.height * N);
+  return (x >= 0 && y >= 0 && x < N && y < N) ? y * N + x : -1;
+}
+// 塗りつぶし（同じ色のつながった範囲を一気に塗る）
+function floodFill(start, target, replacement) {
+  if (target === replacement) return;
+  const stack = [start];
+  while (stack.length) {
+    const i = stack.pop();
+    if (cells[i] !== target) continue;
+    cells[i] = replacement;
+    const x = i % N, y = Math.floor(i / N);
+    if (x > 0) stack.push(i - 1);
+    if (x < N - 1) stack.push(i + 1);
+    if (y > 0) stack.push(i - N);
+    if (y < N - 1) stack.push(i + N);
+  }
+}
+
+let drawing = false;
+// 移動ツール用：ドラッグで表示位置を動かす（パン）
+let panning = false, panX = 0, panY = 0, panSL = 0, panST = 0;
+const boardWrap = document.querySelector(".boardWrap");
+function applyTool(i, isStart) {
+  if (i < 0) return;
+  if (tool === "pick") { if (cells[i]) setColor(cells[i]); setTool("pen"); return; }
+  if (tool === "fill") { if (isStart) { snapshot(); floodFill(i, cells[i], color); } }
+  else {
+    if (isStart) snapshot();
+    cells[i] = tool === "erase" ? null : color;
+  }
+  draw(); saveLocal();
+}
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  if (tool === "move") { // 移動ツール：押した位置からスクロールを引っ張る
+    panning = true; panX = e.clientX; panY = e.clientY;
+    panSL = boardWrap.scrollLeft; panST = boardWrap.scrollTop;
+    return;
+  }
+  drawing = true; applyTool(posOf(e), true);
+});
+cv.addEventListener("pointermove", e => {
+  if (panning) {
+    boardWrap.scrollLeft = panSL - (e.clientX - panX);
+    boardWrap.scrollTop = panST - (e.clientY - panY);
+    return;
+  }
+  if (drawing && tool !== "fill") applyTool(posOf(e), false);
+});
+cv.addEventListener("pointerup", () => { drawing = false; panning = false; });
+
+// ===== 道具・ボタン =====
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll(".tool").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+}
+document.querySelectorAll(".tool").forEach(b => b.addEventListener("click", () => setTool(b.dataset.tool)));
+document.getElementById("gridBtn").addEventListener("click", e => { showGrid = !showGrid; e.target.classList.toggle("on", showGrid); draw(); });
+document.getElementById("undoBtn").addEventListener("click", () => {
+  const prev = history.pop();
+  if (prev !== undefined) { cells = prev.split("|").map(v => v === "" ? null : v); draw(); saveLocal(); }
+});
+document.getElementById("clearBtn").addEventListener("click", () => { snapshot(); cells = newCells(); draw(); saveLocal(); });
+document.getElementById("sizeSel").addEventListener("change", e => {
+  N = +e.target.value; cells = newCells(); history = []; draw(); saveLocal();
+});
+
+// ===== PNG保存（透明は透明のまま、倍率は選択式） =====
+document.getElementById("saveBtn").addEventListener("click", () => {
+  const scale = +document.getElementById("scaleSel").value;
+  const out = document.createElement("canvas");
+  out.width = N * scale; out.height = N * scale;
+  const octx = out.getContext("2d");
+  cells.forEach((c, i) => {
+    if (!c) return;
+    octx.fillStyle = c;
+    octx.fillRect((i % N) * scale, Math.floor(i / N) * scale, scale, scale);
+  });
+  const a = document.createElement("a");
+  a.download = `dot-${N}x${N}.png`;
+  a.href = out.toDataURL("image/png");
+  a.click();
+});
+
+// ===== 拡大（表示倍率） =====
+let zoom = 1;
+function applyZoom() {
+  const w = Math.min(480, document.querySelector(".card").clientWidth - 28) * zoom;
+  cv.style.width = w + "px";
+  cv.style.height = w + "px";
+  // 画面より大きいときは左寄せにしないと、左端までスクロールできなくなる
+  cv.style.margin = zoom > 1 ? "0" : "0 auto";
+  document.getElementById("zoomLabel").textContent = Math.round(zoom * 100) + "%";
+}
+document.getElementById("zoomIn").addEventListener("click", () => { zoom = Math.min(4, zoom + 0.5); applyZoom(); });
+document.getElementById("zoomOut").addEventListener("click", () => { zoom = Math.max(1, zoom - 0.5); applyZoom(); });
+window.addEventListener("resize", applyZoom);
+
+loadLocal();
+setColor(color);
+draw();
+applyZoom();
+</script>
+</body>
+</html>
