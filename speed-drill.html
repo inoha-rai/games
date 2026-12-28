@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>スピードアタック計算ドリル</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    background: linear-gradient(160deg, #4a1025 0%, #9d2c4a 60%, #e5989b 130%);
+    color: #fdf3f5; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 28px;
+  }
+  h1 { font-size: 1.45rem; margin: 6px 0 2px; letter-spacing: .06em; }
+  .sub { font-size: .8rem; opacity: .9; margin-bottom: 14px; }
+  .panel {
+    background: rgba(255,255,255,.97); color: #3d0a1e;
+    border-radius: 16px; padding: 16px; width: min(94vw, 430px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  }
+  .hud { display: flex; justify-content: space-between; font-size: .95rem; margin-bottom: 8px; }
+  .hud b { color: #c2185b; }
+  .timerbar { height: 10px; background: #f3d3dc; border-radius: 999px; overflow: hidden; margin-bottom: 14px; }
+  .timerbar > div { height: 100%; background: #e63946; width: 100%; transition: width .2s linear; }
+  .qtype { font-size: .8rem; color: #9d2c4a; font-weight: bold; }
+  .question {
+    font-size: 1.75rem; font-weight: bold; text-align: center; margin: 10px 0 16px;
+    min-height: 2.4em; display: flex; align-items: center; justify-content: center; line-height: 1.4;
+  }
+  .answer-zone { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .answer-zone input {
+    width: 120px; font-size: 1.4rem; padding: 10px; text-align: center;
+    border: 2px solid #e3b3c1; border-radius: 10px; font-family: inherit;
+  }
+  .answer-zone .frac { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .answer-zone .frac input { width: 92px; }
+  .answer-zone .frac .bar { width: 92px; height: 3px; background: #3d0a1e; border-radius: 2px; }
+  .answer-zone button {
+    border: none; border-radius: 999px; padding: 12px 24px; font-size: 1rem;
+    font-family: inherit; font-weight: bold; cursor: pointer; color: #fff; background: #9d2c4a;
+  }
+  .answer-zone button:active, .start-btn:active { transform: scale(.96); }
+  .feedback { text-align: center; font-size: 1.15rem; font-weight: bold; min-height: 1.6em; margin-top: 12px; }
+  .feedback.ok { color: #1e9e62; } .feedback.ng { color: #e63946; }
+  .start-btn {
+    width: 100%; border: none; border-radius: 999px; padding: 14px; margin-top: 8px;
+    font-size: 1.15rem; font-family: inherit; font-weight: bold; cursor: pointer;
+    color: #fff; background: #e63946;
+  }
+  .menu { font-size: .92rem; line-height: 1.9; }
+  .result { text-align: center; line-height: 2; font-size: 1.02rem; }
+  .result .big { font-size: 1.6rem; font-weight: bold; color: #c2185b; }
+  .mode-chip {
+    border: 2px solid #e3b3c1; background: #fff; color: #3d0a1e;
+    border-radius: 999px; padding: 8px 16px; font-size: .92rem; cursor: pointer;
+    font-family: inherit;
+  }
+  .mode-chip.active { background: #e63946; border-color: #e63946; color: #fff; font-weight: bold; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>⚡ スピードアタック計算ドリル</h1>
+  <div class="sub">制限時間内に何問解けるか。正解・不正解の表示中はタイマーが止まるよ</div>
+
+  <div class="panel">
+    <div id="menuView">
+      <label style="font-size:.82rem;font-weight:bold;display:block;margin-bottom:6px">モード</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="gameModeChips">
+        <button class="mode-chip active" data-mode="normal">⚡ 通常モード</button>
+        <button class="mode-chip" data-mode="spi">🎯 SPIモード</button>
+      </div>
+      <label style="font-size:.82rem;font-weight:bold;display:block;margin-bottom:6px">制限時間</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="modeChips">
+        <button class="mode-chip active" data-sec="60">⚡ 60秒</button>
+        <button class="mode-chip" data-sec="180">🐢 3分</button>
+        <button class="mode-chip" data-sec="300">🏯 5分</button>
+      </div>
+      <div class="menu" id="modeDesc"></div>
+      <button class="start-btn" id="startBtn">▶ スタート</button>
+      <div class="result" id="bestLine" style="margin-top:10px"></div>
+      <div style="margin-top:14px">
+        <div style="font-weight:bold;font-size:.92rem;margin-bottom:6px">🏅 称号コレクション（ペース＝1分あたりの正解数）</div>
+        <div id="titleGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.82rem"></div>
+      </div>
+    </div>
+
+    <div id="gameView" class="hidden">
+      <div class="hud">
+        <span>⏱ 残り <b id="timeLeft">1:00</b></span>
+        <span>正解 <b id="okCount">0</b></span>
+        <span>🔥コンボ <b id="combo">0</b></span>
+      </div>
+      <div class="timerbar"><div id="timerFill"></div></div>
+      <div class="qtype" id="qtype"></div>
+      <div class="question" id="question"></div>
+      <div class="answer-zone" id="answerZone"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+
+    <div id="resultView" class="hidden">
+      <div class="result" id="resultText"></div>
+      <button class="start-btn" id="retryBtn">もう一度</button>
+      <button class="start-btn" id="homeBtn" style="background:#3d5a80;margin-top:10px">最初の画面に戻る</button>
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+// 称号はペース（1分あたりの正解数）で決まる。制限時間が違っても同じ基準
+const TITLES = [
+  { min: 1,  name: '🐣 計算みならい' },
+  { min: 3,  name: '🔰 かけだし計算手' },
+  { min: 5,  name: '✏️ 計算一人前' },
+  { min: 7,  name: '🏋️ 熟練の計算手' },
+  { min: 10, name: '🏃 疾風の計算手' },
+  { min: 14, name: '👹 計算の鬼' },
+  { min: 19, name: '⚡ 電光石火' },
+  { min: 25, name: '🤖 人間電卓' },
+  { min: 33, name: '🧠 暗算マスター' },
+  { min: 45, name: '🌌 宇宙レベルの計算脳' },
+  { min: 60, name: '👑 伝説の暗算王' },
+];
+function unlockedTitles() {
+  try { return JSON.parse(localStorage.getItem('drill_titles') || '[]'); } catch (e) { return []; }
+}
+function titleFor(pace) {
+  let got = null;
+  TITLES.forEach(t => { if (pace >= t.min) got = t; });
+  return got;
+}
+function showTitles() {
+  const un = unlockedTitles();
+  $('titleGrid').innerHTML = TITLES.map(t => {
+    const has = un.includes(t.name);
+    return '<div style="padding:7px 9px;border-radius:9px;' +
+      (has ? 'background:#ffe9a8;border:2px solid #f0b429;font-weight:bold' : 'background:#eee;border:2px solid #ddd;color:#999') +
+      '">' + (has ? t.name : '？？？') + '<br><span style="font-size:.75rem">' + t.min + '問/分〜</span></div>';
+  }).join('');
+}
+let duration = 60, timeLeft = 60, timer = null, playing = false;
+let gameMode = 'normal'; // normal / spi
+let elapsedSec = 0, lastTickAt = null, timerPaused = false;
+let okCount = 0, totalCount = 0, combo = 0, bestCombo = 0;
+let current = null; // {typeLabel, text, kind, check: fn}
+
+const MODE_DESC = {
+  normal: '出題はこの6種類からランダムだよ:<br>✖️ 2桁×2桁・3桁×1桁のかけ算<br>➗ 割り算（商とあまり）<br>🧩 分数の足し算・引き算<br>％ パーセント（割引の値段・割合）<br>💪 累乗（2の10乗みたいな）<br>連続正解でコンボが伸びる。自己ベストはモードと制限時間ごとに保存されるよ。',
+  spi: 'SPIの非言語でよく出る計算問題だよ:<br>🧂 濃度（食塩水を混ぜる）<br>🚗 速さ・距離・時間<br>🛠️ 仕事算<br>💰 損益算（定価・割引・利益）<br>📊 平均・比・割合<br>👥 場合の数（組み合わせ）・年齢算<br>文章題を速く正確に解く練習だよ。自己ベストはモードと制限時間ごとに保存されるよ。'
+};
+function showModeDesc() { $('modeDesc').innerHTML = MODE_DESC[gameMode]; }
+document.querySelectorAll('#gameModeChips .mode-chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    document.querySelectorAll('#gameModeChips .mode-chip').forEach(c => c.classList.remove('active'));
+    ch.classList.add('active');
+    gameMode = ch.dataset.mode;
+    showModeDesc();
+    showBest();
+  });
+});
+document.querySelectorAll('#modeChips .mode-chip').forEach(ch => {
+  ch.addEventListener('click', () => {
+    document.querySelectorAll('#modeChips .mode-chip').forEach(c => c.classList.remove('active'));
+    ch.classList.add('active');
+    duration = Number(ch.dataset.sec);
+    showBest();
+  });
+});
+function fmtTime(sec) {
+  const s = Math.ceil(sec);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+const rnd = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function qMul() {
+  if (Math.random() < 0.6) {
+    const a = rnd(12, 99), b = rnd(12, 99);
+    return { t: 'かけ算', text: a + ' × ' + b + ' = ?', kind: 'int', answers: [a * b] };
+  }
+  const a = rnd(101, 999), b = rnd(2, 9);
+  return { t: 'かけ算', text: a + ' × ' + b + ' = ?', kind: 'int', answers: [a * b] };
+}
+function qDiv() {
+  const b = rnd(3, 12), a = rnd(50, 500);
+  const q = Math.floor(a / b), r = a % b;
+  return { t: '割り算（商とあまり）', text: a + ' ÷ ' + b + ' = ?', kind: 'div', answers: [q, r] };
+}
+function qFrac() {
+  const denoms = [2, 3, 4, 5, 6, 8];
+  const q1 = pick(denoms), q2 = pick(denoms);
+  const n1 = rnd(1, q1 - 1), n2 = rnd(1, q2 - 1);
+  const sub = Math.random() < 0.4 && n1 * q2 > n2 * q1;
+  const num = sub ? n1 * q2 - n2 * q1 : n1 * q2 + n2 * q1;
+  const den = q1 * q2;
+  return {
+    t: '分数', text: n1 + '/' + q1 + (sub ? ' − ' : ' ＋ ') + n2 + '/' + q2 + ' = ?',
+    kind: 'frac', frac: { num, den },
+  };
+}
+function qPercent() {
+  const kind = rnd(1, 3);
+  if (kind === 1) {
+    const price = rnd(2, 50) * 100, d = pick([10, 20, 25, 30, 40, 50]);
+    return { t: 'パーセント（割引）', text: price.toLocaleString('ja-JP') + '円の ' + d + '%引きは？', kind: 'int', answers: [price * (100 - d) / 100] };
+  }
+  if (kind === 2) {
+    const base = pick([100, 200, 250, 400, 500, 800, 1000]), p = pick([5, 10, 15, 20, 25, 30, 40, 50, 60, 75]);
+    return { t: 'パーセント', text: base + ' の ' + p + '% は？', kind: 'int', answers: [base * p / 100] };
+  }
+  const base = pick([200, 250, 400, 500, 1000]);
+  const part = base * pick([10, 20, 25, 40, 50]) / 100;
+  return { t: 'パーセント（割合）', text: part + ' は ' + base + ' の何%？', kind: 'int', answers: [part * 100 / base] };
+}
+function qPower() {
+  if (Math.random() < 0.5) {
+    const a = rnd(2, 6), b = rnd(3, 6);
+    return { t: '累乗', text: a + ' の ' + b + ' 乗は？', kind: 'int', answers: [Math.pow(a, b)] };
+  }
+  const a = rnd(11, 25);
+  return { t: '累乗（2乗）', text: a + ' の 2乗は？', kind: 'int', answers: [a * a] };
+}
+function qSpiConcentration() {
+  const a = pick([200,300,400]), b = pick([100,200,300]);
+  const pa = pick([4,5,8,10]), pb = pick([10,12,15,20]);
+  const ans = (a*pa + b*pb) / (a+b);
+  if (!Number.isInteger(ans)) return qSpiConcentration();
+  return { t:'SPI・濃度', text: pa+'%の食塩水'+a+'gと'+pb+'%の食塩水'+b+'gを混ぜると何%？', kind:'int', answers:[ans] };
+}
+function qSpiSpeed() {
+  const kind = rnd(1,3);
+  if (kind===1) { const v=pick([40,50,60,80]), m=pick([15,30,45,90]); return {t:'SPI・速さ',text:'時速'+v+'kmで'+m+'分進むと何km？',kind:'int',answers:[v*m/60]}; }
+  if (kind===2) { const v=pick([40,50,60,80]), h=rnd(2,5); return {t:'SPI・速さ',text:h+'時間で'+(v*h)+'km進んだ。時速何km？',kind:'int',answers:[v]}; }
+  const v1=pick([50,60]), v2=pick([40,70]), d=(v1+v2)*rnd(2,4);
+  return {t:'SPI・速さ（出会い）',text:d+'km離れた2地点から時速'+v1+'kmと時速'+v2+'kmで向かい合うと何時間後に出会う？',kind:'int',answers:[d/(v1+v2)]};
+}
+function qSpiWork() {
+  const pair = pick([[6,3],[12,4],[12,6],[20,5],[10,10],[15,10]]);
+  return {t:'SPI・仕事算',text:'Aだけで'+pair[0]+'日、Bだけで'+pair[1]+'日かかる仕事を2人ですると何日？',kind:'int',answers:[pair[0]*pair[1]/(pair[0]+pair[1])]};
+}
+function qSpiProfit() {
+  const kind=rnd(1,3);
+  if(kind===1){const c=pick([400,500,800,1000,2000]),p=pick([10,20,25,50]);return{t:'SPI・損益算',text:'原価'+c.toLocaleString('ja-JP')+'円に'+p+'%の利益をのせた定価は？',kind:'int',answers:[c*(100+p)/100]};}
+  if(kind===2){const price=pick([1000,2000,2500,4000]),d=pick([10,20,25,50]);return{t:'SPI・損益算',text:'定価'+price.toLocaleString('ja-JP')+'円を'+d+'%引きで売ると何円？',kind:'int',answers:[price*(100-d)/100]};}
+  const price=pick([2000,2500,4000,5000]),d=pick([20,25,50]);
+  return{t:'SPI・損益算',text:d+'%引きで'+(price*(100-d)/100).toLocaleString('ja-JP')+'円だった。定価は何円？',kind:'int',answers:[price]};
+}
+function qSpiAverageRatio() {
+  const kind=rnd(1,3);
+  if(kind===1){const a=rnd(5,9)*10,b=a+10,c=a+20,avg=a+15;return{t:'SPI・平均',text:'テストが'+a+'点、'+b+'点、'+c+'点。平均を'+avg+'点にするには4回目に何点？',kind:'int',answers:[avg*4-a-b-c]};}
+  if(kind===2){const r1=pick([2,3,4]),r2=r1+pick([1,2]),unit=rnd(5,15);return{t:'SPI・比',text:'AとBの比が'+r1+':'+r2+'で合計が'+((r1+r2)*unit)+'。Bはいくつ？',kind:'int',answers:[r2*unit]};}
+  const base=pick([200,250,400,500]),p=pick([10,20,25,40,50]);
+  return{t:'SPI・割合',text:base+'人のうち'+(base*p/100)+'人は全体の何%？',kind:'int',answers:[p]};
+}
+function qSpiCountAge() {
+  if(Math.random()<0.5){const n=rnd(4,8);return{t:'SPI・場合の数',text:n+'人から代表2人を選ぶ選び方は何通り？',kind:'int',answers:[n*(n-1)/2]};}
+  const child=pick([5,10,15]),parent=child+pick([25,30,35]);
+  const years=parent-2*child;
+  if(years<=0) return qSpiCountAge();
+  return{t:'SPI・年齢算',text:'今、親は'+parent+'歳、子は'+child+'歳。親が子の2倍になるのは何年後？',kind:'int',answers:[years]};
+}
+const GENERATORS = [qMul, qMul, qDiv, qFrac, qPercent, qPower];
+const SPI_GENERATORS = [qSpiConcentration, qSpiSpeed, qSpiWork, qSpiProfit, qSpiAverageRatio, qSpiCountAge];
+
+function newQuestion() {
+  current = pick(gameMode === 'spi' ? SPI_GENERATORS : GENERATORS)();
+  $('qtype').textContent = current.t;
+  $('question').textContent = current.text;
+  $('feedback').textContent = '';
+  $('feedback').className = 'feedback';
+  const zone = $('answerZone');
+  zone.innerHTML = '';
+  if (current.kind === 'int') {
+    zone.innerHTML = '<input type="number" id="ans0" inputmode="numeric"><button id="ansBtn">答える</button>';
+  } else if (current.kind === 'div') {
+    zone.innerHTML = '<span>商</span><input type="number" id="ans0" inputmode="numeric"><span>あまり</span><input type="number" id="ans1" inputmode="numeric"><button id="ansBtn">答える</button>';
+  } else if (current.kind === 'frac') {
+    zone.innerHTML = '<div class="frac"><input type="number" id="ans0" inputmode="numeric"><div class="bar"></div><input type="number" id="ans1" inputmode="numeric"></div><button id="ansBtn">答える</button>';
+  }
+  $('ansBtn').addEventListener('click', judge);
+  zone.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') judge(); });
+  });
+  const first = $('ans0');
+  if (first) first.focus();
+}
+
+function judge() {
+  if (!playing || !current) return;
+  const v0 = $('ans0') ? $('ans0').value : '';
+  const v1 = $('ans1') ? $('ans1').value : '';
+  if (v0 === '' || (current.kind !== 'int' && v1 === '')) return;
+  totalCount++;
+  // 正解・不正解の表示中はタイマーを止める（次の問題が出た瞬間に再開）
+  timerPaused = true;
+  document.querySelectorAll('#answerZone input, #answerZone button').forEach(el => { el.disabled = true; });
+  let ok = false, rightText = '';
+  if (current.kind === 'int') {
+    ok = Number(v0) === current.answers[0];
+    rightText = current.answers[0].toLocaleString('ja-JP');
+  } else if (current.kind === 'div') {
+    ok = Number(v0) === current.answers[0] && Number(v1) === current.answers[1];
+    rightText = '商 ' + current.answers[0] + '、あまり ' + current.answers[1];
+  } else if (current.kind === 'frac') {
+    // 約分してなくても、値が合っていれば正解（クロス掛けで判定）
+    ok = Number(v0) * current.frac.den === current.frac.num * Number(v1) && Number(v1) !== 0;
+    let g = gcd(current.frac.num, current.frac.den);
+    rightText = (current.frac.num / g) + '/' + (current.frac.den / g);
+  }
+  const fb = $('feedback');
+  if (ok) {
+    okCount++; combo++;
+    bestCombo = Math.max(bestCombo, combo);
+    fb.textContent = '⭕ 正解！';
+    fb.className = 'feedback ok';
+  } else {
+    combo = 0;
+    fb.textContent = '❌ 正解は ' + rightText;
+    fb.className = 'feedback ng';
+  }
+  $('okCount').textContent = okCount;
+  $('combo').textContent = combo;
+  setTimeout(() => { if (playing) { newQuestion(); lastTickAt = Date.now(); timerPaused = false; } }, ok ? 350 : 1100);
+}
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+function startGame() {
+  okCount = 0; totalCount = 0; combo = 0; bestCombo = 0; timeLeft = duration;
+  playing = true;
+  $('menuView').classList.add('hidden');
+  $('resultView').classList.add('hidden');
+  $('gameView').classList.remove('hidden');
+  $('okCount').textContent = '0';
+  $('combo').textContent = '0';
+  $('timeLeft').textContent = fmtTime(duration);
+  $('timerFill').style.width = '100%';
+  elapsedSec = 0; timerPaused = false; lastTickAt = Date.now();
+  newQuestion();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    const now = Date.now();
+    if (!timerPaused && lastTickAt) elapsedSec += (now - lastTickAt) / 1000;
+    lastTickAt = now;
+    const remain = duration - elapsedSec;
+    timeLeft = Math.max(0, remain);
+    $('timeLeft').textContent = fmtTime(timeLeft);
+    $('timerFill').style.width = (timeLeft / duration * 100) + '%';
+    if (remain <= 0 && !timerPaused) endGame();
+  }, 100);
+}
+
+function endGame() {
+  playing = false;
+  clearInterval(timer);
+  $('gameView').classList.add('hidden');
+  $('resultView').classList.remove('hidden');
+  const acc = totalCount ? Math.round(okCount / totalCount * 100) : 0;
+  const bestKey = 'drill_best_' + gameMode + '_' + duration;
+  const best = Number(localStorage.getItem(bestKey) || 0);
+  let newRecord = '';
+  if (okCount > best) { localStorage.setItem(bestKey, okCount); newRecord = ' 🏆 自己ベスト更新！'; }
+  const pace = Math.round(okCount / (duration / 60) * 10) / 10;
+  const title = titleFor(pace);
+  let titleHtml = 'ペース：' + pace + '問/分<br>';
+  if (title) {
+    const un = unlockedTitles();
+    const isNew = !un.includes(title.name);
+    if (isNew) { un.push(title.name); localStorage.setItem('drill_titles', JSON.stringify(un)); }
+    titleHtml += '<span style="font-size:1.25rem;font-weight:bold;color:#b8860b">称号：' + title.name + '</span>' +
+      (isNew ? ' <span style="color:#e63946;font-weight:bold">NEW！</span>' : '') + '<br>';
+    const idx = TITLES.indexOf(title);
+    if (idx < TITLES.length - 1) titleHtml += '<span style="font-size:.85rem">次の称号まで：あと ' + (Math.ceil((TITLES[idx + 1].min - pace) * 10) / 10) + '問/分</span><br>';
+    else titleHtml += '<span style="font-size:.85rem">最高称号に到達…！</span><br>';
+  } else {
+    titleHtml += '称号まであと少し（1問正解で 🐣 計算みならい）<br>';
+  }
+  $('resultText').innerHTML =
+    '<div class="big">' + okCount + '問 正解' + newRecord + '</div>' +
+    '挑戦 ' + totalCount + '問 ／ 正解率 ' + acc + '%<br>' +
+    '最大コンボ 🔥' + bestCombo + '<br>' + titleHtml +
+    (acc >= 90 ? '正確さも一流だね' : acc >= 70 ? 'かなりいい線いってる' : acc >= 50 ? 'いい調子。毎日やれば確実に速くなるよ' : 'まずは正確さから。焦らずいこう');
+  showBest();
+  showTitles();
+}
+function showBest() {
+  const best = Number(localStorage.getItem('drill_best_' + gameMode + '_' + duration) || 0);
+  const label = (gameMode === 'spi' ? 'SPIモード・' : '通常モード・') + (duration === 60 ? '60秒' : duration === 180 ? '3分' : '5分');
+  $('bestLine').textContent = best > 0 ? '自己ベスト（' + label + '）：' + best + '問正解' : '';
+}
+$('startBtn').addEventListener('click', startGame);
+$('retryBtn').addEventListener('click', startGame);
+$('homeBtn').addEventListener('click', () => {
+  $('resultView').classList.add('hidden');
+  $('gameView').classList.add('hidden');
+  $('menuView').classList.remove('hidden');
+  showBest();
+  showTitles();
+});
+showModeDesc();
+showBest();
+showTitles();
+</script>
+</body>
+</html>
