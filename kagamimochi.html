@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>鏡餅バランス積み</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: linear-gradient(#fff7e8, #ffe9d2);
+    color: #59331d;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1 { font-size: 25px; letter-spacing: 1px; margin: 2px 0 7px; color: #a63d22; }
+  #hud {
+    width: 100%; max-width: 400px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px;
+    margin-bottom: 8px; text-align: center; font-size: 13px;
+  }
+  .hudBox { background: rgba(255,255,255,.82); border: 2px solid #e8b98a; border-radius: 11px; padding: 5px 3px; }
+  .hudBox b { display: block; font-size: 18px; color: #c65322; line-height: 1.15; }
+  #stage {
+    position: relative; width: 100%; max-width: 400px; height: 448px;
+    overflow: hidden; border: 3px solid #d99a63; border-radius: 16px;
+    background:
+      radial-gradient(circle at 18% 13%, rgba(255,255,255,.95) 0 22px, transparent 23px),
+      radial-gradient(circle at 84% 9%, rgba(255,255,255,.8) 0 16px, transparent 17px),
+      linear-gradient(#fffaf0 0 68%, #f6d7ae 68.2% 100%);
+    box-shadow: 0 8px 22px rgba(130,72,30,.18);
+    touch-action: manipulation;
+  }
+  #goalLine {
+    position: absolute; left: 10px; right: 10px; top: 10px; z-index: 4;
+    background: rgba(255,255,255,.9); border: 2px solid #f0c493; border-radius: 999px;
+    padding: 6px 10px; text-align: center; font-weight: bold; font-size: 14px;
+  }
+  #centerGuide {
+    position: absolute; left: 50%; top: 52px; bottom: 76px; width: 2px;
+    background: repeating-linear-gradient(#e8a06a 0 7px, transparent 7px 14px);
+    opacity: .55; transform: translateX(-50%);
+  }
+  #stack {
+    position: absolute; left: 50%; bottom: 86px; width: 220px; height: 10000px; z-index: 1;
+    transform: translateX(-50%); transform-origin: 50% 100%;
+  }
+  .mochi {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    background: radial-gradient(ellipse at 35% 28%, #ffffff 0 38%, #fff3df 68%, #ead2b4 100%);
+    border: 2px solid #d8b58d; border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%;
+    box-shadow: inset 0 -7px 10px rgba(190,145,95,.22), 0 3px 5px rgba(120,70,35,.16);
+  }
+  .mochi::after {
+    content: ""; position: absolute; left: 18%; top: 16%; width: 28%; height: 24%;
+    border-radius: 50%; background: rgba(255,255,255,.9); transform: rotate(-12deg);
+  }
+  #currentPiece {
+    position: absolute; top: 62px; z-index: 3;
+    transform: translateX(-50%);
+    transition: top .34s cubic-bezier(.35,.65,.65,1), opacity .25s;
+  }
+  #currentPiece.mikan {
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, #ffc46b 0 24%, #ff8a24 58%, #e85d04 100%);
+    border: 2px solid #c94f04;
+    box-shadow: inset 0 -6px 9px rgba(140,55,0,.25), 0 4px 7px rgba(120,70,35,.2);
+  }
+  #currentPiece.mikan::before {
+    content: "🍃"; position: absolute; left: 50%; top: -19px;
+    transform: translateX(-35%) rotate(18deg); font-size: 20px;
+  }
+  #currentPiece.mikan::after { display: none; }
+  #stand { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: 230px; height: 58px; z-index: 2; }
+  #standTop {
+    position: absolute; left: 0; right: 0; top: 0; height: 17px;
+    background: linear-gradient(#c98a52, #9c5d31); border: 2px solid #7c4522; border-radius: 5px;
+  }
+  .leg { position: absolute; top: 15px; width: 18px; height: 42px; background: linear-gradient(90deg,#8b512b,#bd7c45,#8b512b); border: 2px solid #71401f; }
+  .leg.left { left: 28px; transform: skewX(7deg); }
+  .leg.right { right: 28px; transform: skewX(-7deg); }
+  #paper {
+    position: absolute; left: 50%; bottom: 84px; width: 178px; height: 22px;
+    transform: translateX(-50%); background: #fff; border: 2px solid #e4c9a8;
+    clip-path: polygon(0 25%, 12% 0, 25% 25%, 38% 0, 50% 25%, 63% 0, 76% 25%, 88% 0, 100% 25%, 96% 100%, 4% 100%);
+    z-index: 0;
+  }
+  #judge {
+    position: absolute; left: 0; right: 0; top: 112px; z-index: 5;
+    text-align: center; font-size: 30px; font-weight: bold; color: #e05a1f;
+    text-shadow: 0 2px 0 #fff, 0 0 12px #fff; pointer-events: none;
+    min-height: 38px;
+  }
+  .screen {
+    position: absolute; inset: 0; z-index: 8;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px 20px;
+    background: rgba(255,248,235,.92);
+  }
+  .hidden { display: none !important; }
+  .screen .emoji { font-size: 54px; margin-bottom: 8px; }
+  .screen h2 { font-size: 27px; color: #a63d22; margin-bottom: 10px; }
+  .screen p { font-size: 15px; line-height: 1.65; margin-bottom: 8px; }
+  .screen .goal { font-weight: bold; color: #c65322; }
+  button { font-family: inherit; cursor: pointer; }
+  .bigBtn {
+    margin-top: 12px; font-size: 20px; font-weight: bold; color: #fff;
+    background: linear-gradient(#ff9a3d, #ef6423); border: 3px solid #b94712;
+    border-radius: 999px; padding: 12px 34px; box-shadow: 0 4px 0 #b94712;
+  }
+  .bigBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b94712; }
+  #controls { width: 100%; max-width: 400px; margin-top: 10px; text-align: center; }
+  #dropBtn {
+    width: 100%; font-size: 23px; font-weight: bold; color: #fff;
+    background: linear-gradient(#ff9a3d, #ef6423); border: 3px solid #b94712;
+    border-radius: 16px; padding: 15px; box-shadow: 0 5px 0 #b94712;
+  }
+  #dropBtn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #b94712; }
+  #dropBtn:disabled { opacity: .48; cursor: default; }
+  #hint { margin-top: 7px; font-size: 13px; color: #8a5a38; }
+  .modeRow { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
+  .modeChip { font-size: 16px; font-weight: bold; color: #a63d22; background: #fff; border: 3px solid #e8b98a; border-radius: 999px; padding: 9px 20px; }
+  .modeChip.active { background: #ef6423; border-color: #b94712; color: #fff; }
+  #stabilityWrap { width: 100%; max-width: 400px; margin-top: 9px; font-size: 13px; font-weight: bold; }
+  #stabilityBar { height: 13px; margin-top: 4px; background: #ead7c2; border: 2px solid #d8b58d; border-radius: 999px; overflow: hidden; }
+  #stabilityFill { height: 100%; width: 100%; background: linear-gradient(90deg,#ffb03a,#ff7b24); transition: width .3s; }
+</style>
+</head>
+<body>
+  <h1>🍊 鏡餅バランス積み</h1>
+
+  <div id="hud">
+    <div class="hudBox">積めた段数<b id="layerText">0 / 10段</b></div>
+    <div class="hudBox">スコア<b id="scoreText">0</b></div>
+    <div class="hudBox">ルール<b id="missText">落としたら終了</b></div>
+  </div>
+
+  <main id="stage" aria-label="鏡餅バランス積みのゲーム画面">
+    <div id="goalLine">あと10段積んで、みかんを乗せたら完成！</div>
+    <div id="centerGuide"></div>
+    <div id="judge" aria-live="polite"></div>
+    <div id="stack"></div>
+    <div id="paper"></div>
+    <div id="stand"><div id="standTop"></div><div class="leg left"></div><div class="leg right"></div></div>
+    <div id="currentPiece" class="mochi hidden"></div>
+
+    <section id="startScreen" class="screen">
+      <div class="emoji">🍊</div>
+      <h2>鏡餅バランス積み</h2>
+      <p>左右に動くお餅を、真ん中を狙って落とそう。</p>
+      <p class="goal" id="startGoal">10段積んで、最後にみかんを乗せたら完成！</p>
+      <p id="startRule">ずれるほど安定度が減って、ぐらつきが大きくなるよ。<br>1回でも落としたらゲームオーバーだよ。</p>
+      <div class="modeRow">
+        <button class="modeChip active" data-layers="10" type="button">10段モード</button>
+        <button class="modeChip" data-layers="50" type="button">👑 50段モード</button>
+        <button class="modeChip" data-layers="infinite" type="button">♾️ 無限モード</button>
+      </div>
+      <button id="startBtn" class="bigBtn" type="button">スタート</button>
+    </section>
+
+    <section id="resultScreen" class="screen hidden">
+      <div id="resultEmoji" class="emoji">🎍</div>
+      <h2 id="resultTitle">完成！</h2>
+      <p id="resultText"></p>
+      <p id="resultScore"></p>
+      <button id="retryBtn" class="bigBtn" type="button">もう一度</button>
+      <button id="modeBtn" class="bigBtn" type="button" style="background:linear-gradient(#7fb069,#4c956c);border-color:#386641;box-shadow:0 4px 0 #386641">モードを変える</button>
+    </section>
+  </main>
+
+  <div id="stabilityWrap">
+    安定度 <span id="stabilityText">100</span>
+    <div id="stabilityBar"><div id="stabilityFill"></div></div>
+  </div>
+
+  <div id="controls">
+    <button id="dropBtn" type="button" disabled>ここで積む！</button>
+    <div id="hint">真ん中の点線に合った瞬間に押してね。画面をタップしても落とせるよ。</div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  let TOTAL_LAYERS = 10;
+  let MAX_MISSES = 1; // 落としたらゲームオーバー
+  const BASE_BOTTOM = 86;
+  function layerHeight() { return 25; } // 50段でも餅の大きさは変えない
+
+  const stageEl = document.getElementById("stage");
+  const stackEl = document.getElementById("stack");
+  const pieceEl = document.getElementById("currentPiece");
+  const judgeEl = document.getElementById("judge");
+  const goalLineEl = document.getElementById("goalLine");
+  const layerTextEl = document.getElementById("layerText");
+  const scoreTextEl = document.getElementById("scoreText");
+  const missTextEl = document.getElementById("missText");
+  const stabilityTextEl = document.getElementById("stabilityText");
+  const stabilityFillEl = document.getElementById("stabilityFill");
+  const dropBtnEl = document.getElementById("dropBtn");
+  const startScreenEl = document.getElementById("startScreen");
+  const resultScreenEl = document.getElementById("resultScreen");
+  const resultEmojiEl = document.getElementById("resultEmoji");
+  const resultTitleEl = document.getElementById("resultTitle");
+  const resultTextEl = document.getElementById("resultText");
+  const resultScoreEl = document.getElementById("resultScore");
+
+  const gameState = {
+    playing: false,
+    dropping: false,
+    finished: false,
+    layers: 0,
+    score: 0,
+    misses: 0,
+    stability: 100,
+    lean: 0,
+    pieceX: 200,
+    direction: 1,
+    speed: 2.2,
+    isMikan: false,
+    animationId: 0,
+    judgeTimer: 0,
+    camera: 0,
+    cameraTarget: 0,
+    swayAngle: 0,
+    swayVelocity: 0
+  };
+
+  function centerX() {
+    return (stageEl.clientWidth || 400) / 2;
+  }
+
+  const standEl = document.getElementById("stand");
+  const paperEl = document.getElementById("paper");
+  function applyWorldTransform() {
+    const rot = Math.max(-7, Math.min(7, gameState.lean)) + gameState.swayAngle;
+    stackEl.style.transform = "translate(-50%, " + gameState.camera + "px) rotate(" + rot + "deg)";
+    standEl.style.transform = "translate(-50%, " + gameState.camera + "px)";
+    paperEl.style.transform = "translate(-50%, " + gameState.camera + "px)";
+  }
+  function swayLoop() {
+    // バネの物理：傾き（lean）へ戻ろうとする力と減衰で自然にぐらつく
+    const spring = -0.045 * gameState.swayAngle;
+    gameState.swayVelocity = (gameState.swayVelocity + spring) * 0.92;
+    gameState.swayAngle += gameState.swayVelocity;
+    // カメラは目標へなめらかにスライド
+    gameState.camera += (gameState.cameraTarget - gameState.camera) * 0.06;
+    if (Math.abs(gameState.cameraTarget - gameState.camera) < 0.5) gameState.camera = gameState.cameraTarget;
+    applyWorldTransform();
+    if (gameState.playing || gameState.dropping) window.requestAnimationFrame(swayLoop);
+  }
+  function pieceSize() {
+    if (gameState.isMikan) return { width: 48, height: 44 };
+    const shrink = Math.min(gameState.layers * (TOTAL_LAYERS >= 50 ? 1.2 : 4), 62);
+    return { width: 148 - shrink, height: 40 };
+  }
+
+  function targetBottom() {
+    return BASE_BOTTOM + gameState.layers * layerHeight();
+  }
+
+  function updateHud() {
+    layerTextEl.textContent = gameState.layers + " / " + (TOTAL_LAYERS === Infinity ? "∞" : TOTAL_LAYERS) + "段";
+    scoreTextEl.textContent = String(gameState.score);
+    missTextEl.textContent = "落としたら終了";
+    stabilityTextEl.textContent = String(Math.max(0, Math.round(gameState.stability)));
+    stabilityFillEl.style.width = Math.max(0, Math.min(100, gameState.stability)) + "%";
+
+    if (gameState.finished) {
+      goalLineEl.textContent = gameState.layers >= TOTAL_LAYERS && gameState.isMikan
+        ? "鏡餅が完成したよ！"
+        : "鏡餅が崩れちゃった…";
+    } else if (gameState.isMikan) {
+      goalLineEl.textContent = "最後にみかんを乗せたら完成！";
+    } else if (TOTAL_LAYERS === Infinity) {
+      goalLineEl.textContent = "無限モード：ひたすらお餅を重ねよう！";
+    } else {
+      goalLineEl.textContent = "あと" + (TOTAL_LAYERS - gameState.layers) + "段積んで、みかんを乗せたら完成！";
+    }
+  }
+
+  function showJudge(text) {
+    judgeEl.textContent = text;
+    window.clearTimeout(gameState.judgeTimer);
+    gameState.judgeTimer = window.setTimeout(() => { judgeEl.textContent = ""; }, 950);
+  }
+
+  function drawPiece() {
+    const size = pieceSize();
+    pieceEl.style.width = size.width + "px";
+    pieceEl.style.height = size.height + "px";
+    pieceEl.style.left = gameState.pieceX + "px";
+    pieceEl.className = gameState.isMikan ? "mikan" : "mochi";
+  }
+
+  function spawnPiece() {
+    gameState.isMikan = gameState.layers >= TOTAL_LAYERS;
+    // 画面からはみ出る手前で、積んだ分だけ上にスライドしていく
+    gameState.cameraTarget = Math.max(0, (gameState.layers - 6) * layerHeight());
+    // お餅は左から・右からランダムに出てくる
+    gameState.direction = Math.random() < 0.5 ? 1 : -1;
+    gameState.pieceX = centerX() + (gameState.direction > 0 ? -128 : 128);
+    gameState.speed = gameState.isMikan ? 3.4 : 2.15 + Math.min(gameState.layers, 30) * (TOTAL_LAYERS >= 50 ? 0.12 : 0.24);
+    pieceEl.style.top = "62px";
+    pieceEl.style.opacity = "1";
+    pieceEl.classList.remove("hidden");
+    drawPiece();
+    dropBtnEl.disabled = false;
+    dropBtnEl.textContent = gameState.isMikan ? "みかんを乗せる！" : "ここで積む！";
+    updateHud();
+  }
+
+  function animatePiece() {
+    if (!gameState.playing || gameState.dropping || gameState.finished) return;
+    gameState.pieceX += gameState.direction * gameState.speed;
+    const minX = centerX() - 130;
+    const maxX = centerX() + 130;
+    if (gameState.pieceX >= maxX) {
+      gameState.pieceX = maxX;
+      gameState.direction = -1;
+    } else if (gameState.pieceX <= minX) {
+      gameState.pieceX = minX;
+      gameState.direction = 1;
+    }
+    drawPiece();
+    gameState.animationId = window.requestAnimationFrame(animatePiece);
+  }
+
+  function addStackedMochi(offset) {
+    const size = pieceSize();
+    const mochiEl = document.createElement("div");
+    mochiEl.className = "mochi";
+    mochiEl.style.width = size.width + "px";
+    mochiEl.style.height = size.height + "px";
+    mochiEl.style.left = "calc(50% + " + offset + "px)";
+    mochiEl.style.bottom = (gameState.layers * layerHeight()) + "px";
+    const tilt = Math.max(-6, Math.min(6, offset / 7));
+    mochiEl.style.transform = "translateX(-50%) rotate(" + tilt + "deg) scaleY(0.78)";
+    mochiEl.style.transition = "transform .45s cubic-bezier(.2,1.6,.4,1)";
+    stackEl.appendChild(mochiEl);
+    window.requestAnimationFrame(() => {
+      mochiEl.style.transform = "translateX(-50%) rotate(" + tilt + "deg) scaleY(1)";
+    });
+  }
+
+  function addStackedMikan(offset) {
+    const mikanEl = document.createElement("div");
+    mikanEl.className = "mochi";
+    mikanEl.textContent = "🍊";
+    mikanEl.style.width = "52px";
+    mikanEl.style.height = "48px";
+    mikanEl.style.left = "calc(50% + " + offset + "px)";
+    mikanEl.style.bottom = (TOTAL_LAYERS * layerHeight() + 4) + "px";
+    mikanEl.style.display = "flex";
+    mikanEl.style.alignItems = "center";
+    mikanEl.style.justifyContent = "center";
+    mikanEl.style.fontSize = "38px";
+    mikanEl.style.background = "transparent";
+    mikanEl.style.border = "none";
+    mikanEl.style.boxShadow = "none";
+    stackEl.appendChild(mikanEl);
+  }
+
+  function finishGame(won, reason, collapse) {
+    gameState.playing = false;
+    gameState.finished = true;
+    gameState.dropping = false;
+    dropBtnEl.disabled = true;
+    pieceEl.classList.add("hidden");
+    window.cancelAnimationFrame(gameState.animationId);
+
+    if (!won && collapse !== false) {
+      // 崩れる物理感：段ごとに少しずつ遅れて、横へ滑って回転しながら落ちる
+      const dir = gameState.lean >= 0 ? 1 : -1;
+      stackEl.querySelectorAll(".mochi").forEach((el, i) => {
+        el.style.transition = "transform .9s cubic-bezier(.5,0,.9,.6) " + (i * 0.045) + "s, opacity .9s " + (i * 0.045) + "s";
+        const slide = dir * (30 + i * 14 + Math.random() * 40);
+        const fall = 180 + Math.random() * 160;
+        const rot = dir * (25 + Math.random() * 70);
+        el.style.transform = "translate(calc(-50% + " + slide + "px), " + fall + "px) rotate(" + rot + "deg)";
+        el.style.opacity = "0.85";
+      });
+      gameState.swayVelocity += dir * 1.6;
+    }
+
+    resultEmojiEl.textContent = won ? "🎍🍊" : "💦";
+    resultTitleEl.textContent = won ? "鏡餅、完成！" : (collapse === false ? "落としちゃった…" : "崩れちゃった…");
+    resultTextEl.textContent = reason;
+    resultScoreEl.textContent = "スコア " + gameState.score + "点 ／ " + gameState.layers + "段積めたよ";
+    if (!won && collapse !== false) {
+      // 崩れる様子を1.5秒見せてからリザルトを出す
+      resultScreenEl.classList.add("hidden");
+      window.setTimeout(() => { resultScreenEl.classList.remove("hidden"); }, 1500);
+    } else {
+      resultScreenEl.classList.remove("hidden");
+    }
+    updateHud();
+  }
+
+  function resolveDrop() {
+    const offset = gameState.pieceX - centerX();
+    const distance = Math.abs(offset);
+    const successLimit = gameState.isMikan ? 38 : 48;
+
+    if (distance > successLimit) {
+      // 落としたら即ゲームオーバー。
+      // 下のお餅に届かないほど早い・遅い場合は、その餅だけが落ちて塔は残る。
+      // 下のお餅の端に乗ってしまった場合は、塔全体が崩れる。
+      const landingLimit = gameState.isMikan ? 52 : 78;
+      const hitsStack = distance <= landingLimit && gameState.layers > 0;
+      gameState.misses += 1;
+      if (hitsStack) gameState.lean += offset > 0 ? 2.2 : -2.2;
+      showJudge(hitsStack ? "端に乗って崩れた！" : "落としちゃった！");
+      const stageHeight = stageEl.clientHeight || 448;
+      pieceEl.style.transition = "top .55s cubic-bezier(.5,0,.9,.6), transform .55s ease-in, opacity .55s";
+      pieceEl.style.top = (stageHeight - 52) + "px";
+      pieceEl.style.transform = "translateX(-50%) rotate(" + (offset > 0 ? 65 : -65) + "deg)";
+      updateHud();
+      window.setTimeout(() => {
+        pieceEl.style.transition = "";
+        pieceEl.style.transform = "translateX(-50%)";
+        if (hitsStack) {
+          finishGame(false, "端に乗ったお餅の重さで、塔全体が崩れちゃった。", true);
+        } else {
+          finishGame(false, "お餅だけが落ちちゃった。塔は無事だけど、ゲームオーバーだよ。", false);
+        }
+      }, 620);
+      return;
+    }
+
+    const longMode = TOTAL_LAYERS >= 50;
+    let judge = "OK！";
+    let points = 30;
+    let stabilityChange = longMode ? -2 : -9;
+    if (distance <= 8) {
+      judge = "ぴったり！";
+      points = 100;
+      stabilityChange = longMode ? 2 : 5;
+    } else if (distance <= 24) {
+      judge = "いい感じ！";
+      points = 60;
+      stabilityChange = longMode ? -1 : -3;
+    }
+
+    gameState.score += points;
+    gameState.stability = Math.min(100, gameState.stability + stabilityChange);
+    // 置いた位置のずれが、そのまま塔の傾きとぐらつきの勢いになる
+    gameState.lean = Math.max(-6, Math.min(6, gameState.lean * 0.82 + offset / 14));
+    gameState.swayVelocity += offset * 0.028;
+    showJudge(judge + " +" + points);
+
+    if (gameState.isMikan) {
+      addStackedMikan(offset);
+      updateHud();
+      window.setTimeout(() => {
+        finishGame(true, TOTAL_LAYERS + "段のお餅にみかんが乗って、お正月の飾りが完成したよ！");
+      }, 420);
+      return;
+    }
+
+    addStackedMochi(offset);
+    gameState.layers += 1;
+    updateHud();
+
+    window.setTimeout(() => {
+      gameState.dropping = false;
+      if (gameState.stability <= 0 || Math.abs(gameState.lean) >= 5.6) {
+        finishGame(false, "置いたお餅の重さでバランスを崩して、塔全体が崩れちゃった。", true);
+        return;
+      }
+      spawnPiece();
+      animatePiece();
+    }, 380);
+  }
+
+  function dropPiece() {
+    if (!gameState.playing || gameState.dropping || gameState.finished) return;
+    gameState.dropping = true;
+    dropBtnEl.disabled = true;
+    window.cancelAnimationFrame(gameState.animationId);
+
+    const stageHeight = stageEl.clientHeight || 448;
+    const size = pieceSize();
+    const landingTop = stageHeight - (targetBottom() - gameState.camera) - size.height;
+    pieceEl.style.top = Math.max(62, landingTop) + "px";
+    window.setTimeout(resolveDrop, 360);
+  }
+
+  function startGame() {
+    window.cancelAnimationFrame(gameState.animationId);
+    gameState.playing = true;
+    gameState.dropping = false;
+    gameState.finished = false;
+    gameState.layers = 0;
+    gameState.score = 0;
+    gameState.misses = 0;
+    gameState.stability = 100;
+    gameState.lean = 0;
+    gameState.direction = 1;
+    gameState.isMikan = false;
+    gameState.camera = 0;
+    gameState.cameraTarget = 0;
+    gameState.swayAngle = 0;
+    gameState.swayVelocity = 0;
+    stackEl.innerHTML = "";
+    stackEl.style.transition = "";
+    applyWorldTransform();
+    judgeEl.textContent = "";
+    startScreenEl.classList.add("hidden");
+    resultScreenEl.classList.add("hidden");
+    spawnPiece();
+    animatePiece();
+    swayLoop();
+  }
+
+  document.querySelectorAll(".modeChip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll(".modeChip").forEach(c => c.classList.remove("active"));
+      chip.classList.add("active");
+      TOTAL_LAYERS = chip.dataset.layers === "infinite" ? Infinity : Number(chip.dataset.layers);
+      MAX_MISSES = 1;
+      document.getElementById("startGoal").textContent = TOTAL_LAYERS === Infinity
+        ? "無限モード：ゴールなしで、ひたすらお餅を重ねよう！"
+        : TOTAL_LAYERS + "段積んで、最後にみかんを乗せたら完成！";
+      document.getElementById("startRule").innerHTML = "ずれるほど安定度が減って、ぐらつきが大きくなるよ。<br>1回でも落としたらゲームオーバーだよ。";
+      updateHud();
+    });
+  });
+  document.getElementById("startBtn").addEventListener("click", startGame);
+  document.getElementById("retryBtn").addEventListener("click", startGame);
+  document.getElementById("modeBtn").addEventListener("click", () => {
+    resultScreenEl.classList.add("hidden");
+    startScreenEl.classList.remove("hidden");
+    stackEl.innerHTML = "";
+    gameState.camera = 0; gameState.cameraTarget = 0; gameState.swayAngle = 0; gameState.swayVelocity = 0; gameState.lean = 0; applyWorldTransform();
+    gameState.layers = 0; gameState.score = 0; gameState.misses = 0; gameState.stability = 100;
+    gameState.finished = false; gameState.isMikan = false;
+    updateHud();
+  });
+  dropBtnEl.addEventListener("click", dropPiece);
+  stageEl.addEventListener("click", (clickEvent) => {
+    if (clickEvent.target.closest("button") || clickEvent.target.closest(".screen")) return;
+    dropPiece();
+  });
+
+  // 試しプレイ確認で終盤の状態を作れるよう、状態だけ外から見えるようにする。
+  window.kagamimochiState = gameState;
+  updateHud();
+})();
+</script>
+</body>
+</html>
