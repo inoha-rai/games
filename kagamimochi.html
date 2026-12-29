@@ -130,6 +130,7 @@
   #stabilityWrap { width: 100%; max-width: 400px; margin-top: 9px; font-size: 13px; font-weight: bold; }
   #stabilityBar { height: 13px; margin-top: 4px; background: #ead7c2; border: 2px solid #d8b58d; border-radius: 999px; overflow: hidden; }
   #stabilityFill { height: 100%; width: 100%; background: linear-gradient(90deg,#ffb03a,#ff7b24); transition: width .3s; }
+  .confetti { position:absolute; width:9px; height:14px; border-radius:2px; pointer-events:none; z-index:30; }
 </style>
 </head>
 <body>
@@ -367,6 +368,36 @@
     stackEl.appendChild(mikanEl);
   }
 
+  function launchConfetti() {
+    // 左右のクラッカーから花ふぶきを打ち上げる
+    const colors = ["#e63946", "#f4a261", "#ffd166", "#2a9d8f", "#4361ee", "#ff70a6"];
+    const stageW = stageEl.clientWidth || 400;
+    const stageH = stageEl.clientHeight || 448;
+    for (let side = 0; side < 2; side++) {
+      for (let i = 0; i < 45; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti";
+        el.style.background = colors[i % colors.length];
+        const startX = side === 0 ? 8 : stageW - 17;
+        const startY = stageH - 70;
+        el.style.left = startX + "px";
+        el.style.top = startY + "px";
+        stageEl.appendChild(el);
+        const vx = (side === 0 ? 1 : -1) * (60 + Math.random() * 150);
+        const vy = -(190 + Math.random() * 190);
+        const rot = Math.random() * 720 - 360;
+        if (el.animate) {
+          el.animate([
+            { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+            { transform: "translate(" + vx * 0.55 + "px," + vy + "px) rotate(" + rot * 0.6 + "deg)", opacity: 1, offset: 0.45 },
+            { transform: "translate(" + vx + "px," + (vy + 330) + "px) rotate(" + rot + "deg)", opacity: 0.15 }
+          ], { duration: 1450, easing: "cubic-bezier(.2,.7,.4,1)" });
+        }
+        window.setTimeout(() => { el.remove(); }, 1500);
+      }
+    }
+  }
+
   function finishGame(won, reason, collapse) {
     gameState.playing = false;
     gameState.finished = true;
@@ -393,8 +424,9 @@
     resultTitleEl.textContent = won ? "鏡餅、完成！" : (collapse === false ? "落としちゃった…" : "崩れちゃった…");
     resultTextEl.textContent = reason;
     resultScoreEl.textContent = "スコア " + gameState.score + "点 ／ " + gameState.layers + "段積めたよ";
-    if (!won && collapse !== false) {
-      // 崩れる様子を1.5秒見せてからリザルトを出す
+    if (won) launchConfetti();
+    if (won || (!won && collapse !== false)) {
+      // 完成の花ふぶき／崩れる様子を1.5秒見せてからリザルトを出す
       resultScreenEl.classList.add("hidden");
       window.setTimeout(() => { resultScreenEl.classList.remove("hidden"); }, 1500);
     } else {
