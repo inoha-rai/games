@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>餅つきリズム</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:linear-gradient(#fff7e8,#ffe3c2);color:#4a2c14;min-height:100svh;display:flex;justify-content:center}
+  main{width:min(430px,100%);padding:14px 16px 20px;text-align:center}
+  h1{font-size:32px;margin:4px 0 2px;letter-spacing:.04em}
+  .sub{margin:0 0 10px;font-size:14px;color:#7a5230}
+  .hud{display:flex;gap:8px;justify-content:space-between;font-weight:700;font-size:14px}
+  .hud div{background:#fffdf7;border:2px solid #e8b57d;border-radius:12px;padding:6px 8px;flex:1}
+  .stage{position:relative;height:340px;background:linear-gradient(#2f7fd0,#1f63ad);margin:10px 0 6px;overflow:hidden;border-radius:18px}
+  .ring{position:absolute;left:50%;top:72%;width:220px;height:220px;border:6px solid #e2543e;border-radius:50%;transform:translate(-50%,-50%) scale(1);opacity:0;pointer-events:none}
+  .target{position:absolute;left:50%;top:72%;width:150px;height:150px;border:4px dashed #c98a4b;border-radius:50%;transform:translate(-50%,-50%);opacity:.75;pointer-events:none}
+  .usu{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:230px;height:92px;background:linear-gradient(#a96a35,#7c471f);border-radius:18px 18px 70px 70px;box-shadow:inset 0 14px 0 #c98a4b}
+  .mochi{position:absolute;left:50%;bottom:92px;width:150px;height:58px;background:#fffdf7;border:3px solid #ecd9bd;border-radius:50%;transform:translateX(-50%);transition:width .12s,height .12s;z-index:2}
+  .kine{position:absolute;left:56%;top:8px;width:34px;height:190px;background:linear-gradient(90deg,#b97a3f,#8a5527);border-radius:16px;transform-origin:50% 12%;transform:rotate(24deg);z-index:3}
+  .kine:after{content:"";position:absolute;left:-24px;bottom:-34px;width:82px;height:52px;background:linear-gradient(#c98a4b,#96602e);border-radius:14px}
+  .scene{position:absolute;inset:0;width:100%;height:100%}
+  .judge{position:absolute;left:0;right:0;top:34px;font-size:34px;font-weight:900;color:#e2543e;text-shadow:0 2px 0 #fff;min-height:42px;z-index:4}
+  .meterWrap{text-align:left;font-size:13px;font-weight:700;margin:4px 2px}
+  .meter{height:16px;background:#fffdf7;border:2px solid #e8b57d;border-radius:999px;overflow:hidden}
+  .meterFill{height:100%;width:0;background:linear-gradient(90deg,#ffb35c,#e2543e);transition:width .15s}
+  .modes{display:flex;gap:8px;justify-content:center;margin:10px 0}
+  button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:11px 16px;background:#fffdf7;color:#7c471f;border:2px solid #e8b57d;cursor:pointer}
+  button.sel{background:#e2543e;color:#fff;border-color:#e2543e}
+  #poundBtn{width:100%;font-size:28px;padding:18px;background:#e2543e;color:#fff;border-color:#c93f2b;box-shadow:0 5px 0 #a93222}
+  #poundBtn:active{transform:translateY(3px);box-shadow:0 2px 0 #a93222}
+  #startBtn{width:100%;font-size:22px;padding:15px;background:#e2543e;color:#fff;border-color:#c93f2b}
+  .rule{font-size:13px;line-height:1.55;background:#fffdf7aa;border-radius:12px;padding:8px 10px;margin:10px 0;text-align:left}
+  .hidden{display:none!important}
+  #result{font-size:17px;line-height:1.7;background:#fffdf7;border:2px solid #e8b57d;border-radius:16px;padding:14px;margin:10px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎍 餅つきリズム</h1>
+  <p class="sub">輪が破線に重なった瞬間に「つく！」手が出てる間はついちゃダメ！</p>
+  <div class="hud">
+    <div>残り <span id="timeLabel">30</span>秒</div>
+    <div>スコア <span id="scoreLabel">0</span></div>
+    <div><span id="comboLabel">0</span> コンボ</div>
+  </div>
+  <section class="stage" aria-label="餅つきの画面">
+    <svg class="scene" viewBox="0 0 400 340" aria-hidden="true">
+      <!-- 青いシート -->
+      <rect width="400" height="340" fill="#2b78c4"/>
+      <path d="M0 250 L400 210 L400 340 L0 340Z" fill="#1f63ad" opacity=".55"/>
+      <!-- 臼（真上から見た丸い木の臼） -->
+      <ellipse cx="200" cy="205" rx="168" ry="122" fill="#8a5527"/>
+      <ellipse cx="200" cy="196" rx="168" ry="122" fill="#b97a3f"/>
+      <ellipse cx="200" cy="196" rx="140" ry="99" fill="#96602e"/>
+      <ellipse cx="200" cy="196" rx="128" ry="90" fill="#6f421e"/>
+      <path d="M62 170 Q200 105 338 170" stroke="#d9a05f" stroke-width="7" fill="none" opacity=".7"/>
+      <path d="M78 238 Q200 300 322 238" stroke="#7c471f" stroke-width="6" fill="none" opacity=".6"/>
+      <!-- 餅 -->
+      <g id="mochiG">
+        <path id="mochiPath" d="M105 205 Q100 150 165 142 Q200 128 245 145 Q305 155 298 208 Q292 258 225 262 Q150 268 118 240 Q102 228 105 205Z" fill="#fff6e3" stroke="#e8d3ae" stroke-width="4"/>
+        <path id="mochiRed" d="M105 205 Q100 150 165 142 Q200 128 245 145 Q305 155 298 208 Q292 258 225 262 Q150 268 118 240 Q102 228 105 205Z" fill="#e2543e" opacity="0"/>
+        <path d="M130 190 Q175 165 220 185" stroke="#ead9b8" stroke-width="9" fill="none" stroke-linecap="round"/>
+      </g>
+      <!-- こねる手（右から） -->
+      <g id="handG" transform="translate(120,0)">
+        <path d="M330 150 Q300 160 282 185 Q272 205 292 214 Q315 222 338 205 L400 190 L400 130Z" fill="#f2c49b" stroke="#d99a68" stroke-width="3"/>
+        <ellipse id="handSwell" cx="300" cy="192" rx="24" ry="18" fill="#f2c49b" stroke="#d99a68" stroke-width="3"/>
+        <path d="M282 198 q-16 8-8 18 M292 208 q-14 10-4 18 M306 212 q-10 12 2 18" stroke="#d99a68" stroke-width="7" fill="none" stroke-linecap="round"/>
+      </g>
+      <!-- 杵（真ん中に垂直に下りる） -->
+      <g id="kineG">
+        <rect x="176" y="-30" width="52" height="235" rx="24" fill="#c98a4b"/>
+        <rect x="176" y="-30" width="18" height="235" rx="9" fill="#e0aa68"/>
+        <rect x="176" y="150" width="52" height="55" rx="24" fill="#96602e" opacity=".85"/>
+        <rect x="222" y="8" width="130" height="30" rx="15" fill="#b97a3f" transform="rotate(18 222 8)"/>
+      </g>
+      <!-- 湯気 -->
+      <path d="M120 120 q10-18 0-34 M285 118 q10-18 0-34" stroke="#ffffff" stroke-width="6" fill="none" opacity=".65" stroke-linecap="round"/>
+    </svg>
+    <div class="judge" id="judgeLabel"></div>
+    <div class="ring" id="ringEl"></div>
+    <div class="target" id="targetEl"></div>
+  </section>
+  <div class="meterWrap">餅のやわらかさ <span id="softLabel">0</span>%（100%で完成！）
+    <div class="meter"><div class="meterFill" id="softFill"></div></div>
+  </div>
+
+  <div id="menuBox">
+    <div class="modes" role="group" aria-label="速さ">
+      <button type="button" class="modeBtn" data-mode="slow">ゆっくり</button>
+      <button type="button" class="modeBtn sel" data-mode="normal">ふつう</button>
+      <button type="button" class="modeBtn" data-mode="fast">はやい</button>
+      <button type="button" class="modeBtn" data-mode="master">達人</button>
+    </div>
+    <button type="button" id="startBtn">餅つきスタート</button>
+    <p class="rule">ルール：赤い輪が縮んで破線に重なった瞬間に「つく！」を押してね。合間には手が出て餅をこねるよ。手が出てる間につくと手をついてしまって、手が腫れて餅が少しずつ赤くなるよ（血は出ないよ）。達人モードは輪が見えず、超高速で、こねる手が引っ込む動きだけを見てタイミングを合わせるよ。30秒以内にやわらかさ100%にしたら完成。</p>
+  </div>
+
+  <div id="playBox" class="hidden">
+    <button type="button" id="poundBtn">つく！</button>
+  </div>
+
+  <div id="resultBox" class="hidden">
+    <div id="result"></div>
+    <button type="button" id="retryBtn">もう一度つく</button>
+    <button type="button" id="titleBtn">タイトルへ</button>
+  </div>
+</main>
+<script>
+"use strict";
+// ゲームの状態は1つのオブジェクトにまとめる（ブラウザ予約名との衝突回避）
+const gameState = {
+  mode: "normal",
+  playing: false,
+  score: 0,
+  combo: 0,
+  maxCombo: 0,
+  softness: 0,
+  perfectCount: 0,
+  goodCount: 0,
+  missCount: 0,
+  handHitCount: 0,
+  handIn: false,
+  beatAt: 0,       // 次に「ぴったり」になる時刻（performance.now基準）
+  beatMs: 1100,    // 1拍の長さ
+  endAt: 0,
+  timerId: null,
+  judgedBeat: false
+};
+const beatByMode = { slow: 1400, normal: 1100, fast: 850, master: 600 };
+const el = (id) => document.getElementById(id);
+
+function renderHud() {
+  el("scoreLabel").textContent = String(gameState.score);
+  el("comboLabel").textContent = String(gameState.combo);
+  el("softLabel").textContent = String(Math.min(100, Math.round(gameState.softness)));
+  el("softFill").style.width = Math.min(100, gameState.softness) + "%";
+}
+
+function showJudge(text, color) {
+  const judge = el("judgeLabel");
+  judge.textContent = text;
+  judge.style.color = color;
+}
+
+function stretchMochi(strength) {
+  const g = el("mochiG");
+  const sx = 1 + strength / 220, sy = 1 - strength / 420;
+  g.setAttribute("transform", "translate(200 205) scale(" + sx + " " + sy + ") translate(-200 -205)");
+  setTimeout(() => g.removeAttribute("transform"), 170);
+}
+
+function swingKine() {
+  const kine = el("kineG");
+  kine.setAttribute("transform", "translate(0 26)");
+  setTimeout(() => kine.removeAttribute("transform"), 150);
+}
+function updateHandAndKine(phase) {
+  // 手は拍の合間（phase .12〜.62）に出てこね、拍の直前に引っ込む
+  const hand = el("handG");
+  let x;
+  if (phase < 0.12) x = 120 - phase / 0.12 * 105;
+  else if (phase < 0.62) x = 15 + Math.sin(phase * 40) * 7;
+  else if (phase < 0.88) x = 15 + (phase - 0.62) / 0.26 * 105;
+  else x = 120;
+  gameState.handIn = x < 55;
+  hand.setAttribute("transform", "translate(" + x + " 0)");
+  // 杵は拍に向けて下り、beatで餅に当たる高さになる
+  const lift = phase < 0.85 ? -34 + phase / 0.85 * 20 : -14 + (phase - 0.85) / 0.15 * 14;
+  el("kineG").setAttribute("transform", "translate(0 " + lift + ")");
+}
+
+function nextBeat(fromTime) {
+  gameState.beatAt = fromTime + gameState.beatMs;
+  gameState.judgedBeat = false;
+}
+
+function applyJudge(kind) {
+  gameState.judgedBeat = true;
+  if (kind === "perfect") {
+    gameState.perfectCount++;
+    gameState.combo++;
+    gameState.score += 300 + gameState.combo * 10;
+    gameState.softness += 6;
+    showJudge("PERFECT！", "#e2543e");
+    stretchMochi(46);
+  } else if (kind === "good") {
+    gameState.goodCount++;
+    gameState.combo++;
+    gameState.score += 100 + gameState.combo * 5;
+    gameState.softness += 3.5;
+    showJudge("GOOD", "#e08a1e");
+    stretchMochi(24);
+  } else {
+    gameState.missCount++;
+    gameState.combo = 0;
+    showJudge("MISS…", "#8a7a6a");
+  }
+  gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
+  renderHud();
+  if (gameState.softness >= 100) finishGame(true);
+}
+
+function pound() {
+  if (!gameState.playing || gameState.judgedBeat) return;
+  swingKine();
+  if (gameState.handIn) {
+    gameState.handHitCount++;
+    gameState.judgedBeat = true;
+    gameState.combo = 0;
+    gameState.missCount++;
+    const swell = el("handSwell");
+    const r = 24 + Math.min(30, gameState.handHitCount * 6);
+    swell.setAttribute("rx", String(r)); swell.setAttribute("ry", String(r * 0.78));
+    swell.setAttribute("fill", gameState.handHitCount >= 3 ? "#e88a7a" : "#f2c49b");
+    el("mochiRed").setAttribute("opacity", String(Math.min(0.45, gameState.handHitCount * 0.09)));
+    showJudge("手をついた！（" + gameState.handHitCount + "回）", "#c93f2b");
+    renderHud();
+    return;
+  }
+  const diff = Math.abs(performance.now() - gameState.beatAt);
+  if (diff <= 90) applyJudge("perfect");
+  else if (diff <= 200) applyJudge("good");
+  else applyJudge("miss");
+}
+
+function tick() {
+  if (!gameState.playing) return;
+  const nowMs = performance.now();
+  const remainSec = Math.max(0, Math.ceil((gameState.endAt - nowMs) / 1000));
+  el("timeLabel").textContent = String(remainSec);
+  if (nowMs >= gameState.endAt) { finishGame(gameState.softness >= 100); return; }
+
+  // 見逃し判定：ぴったり時刻を200ms過ぎたらMISSにして次の拍へ
+  if (!gameState.judgedBeat && nowMs > gameState.beatAt + 200) {
+    applyJudge("miss");
+    if (!gameState.playing) return;
+  }
+  if (nowMs > gameState.beatAt + 200) nextBeat(gameState.beatAt);
+
+  // 輪は1拍かけて縮み、beatAtで破線（150px）と重なる
+  const phase = 1 - (gameState.beatAt - nowMs) / gameState.beatMs; // 0→1
+  if (phase >= 0 && phase <= 1.18) updateHandAndKine(Math.min(phase, 1));
+  const ring = el("ringEl");
+  if (gameState.mode === "master") { ring.style.opacity = "0"; return; }
+  if (phase >= 0 && phase <= 1.18) {
+    const size = 220 - 70 * Math.min(phase, 1.18);
+    ring.style.width = size + "px";
+    ring.style.height = size + "px";
+    ring.style.opacity = phase > 1 ? String(Math.max(0, 1 - (phase - 1) * 5)) : "1";
+  } else {
+    ring.style.opacity = "0";
+  }
+}
+
+function startGame() {
+  gameState.beatMs = beatByMode[gameState.mode];
+  gameState.playing = true;
+  gameState.score = 0;
+  gameState.combo = 0;
+  gameState.maxCombo = 0;
+  gameState.softness = 0;
+  gameState.perfectCount = 0;
+  gameState.goodCount = 0;
+  gameState.missCount = 0;
+  gameState.handHitCount = 0;
+  el("mochiRed").setAttribute("opacity", "0");
+  el("handSwell").setAttribute("rx", "24"); el("handSwell").setAttribute("ry", "18"); el("handSwell").setAttribute("fill", "#f2c49b");
+  el("targetEl").style.opacity = gameState.mode === "master" ? "0" : ".75";
+  const nowMs = performance.now();
+  gameState.endAt = nowMs + 30000;
+  nextBeat(nowMs);
+  el("timeLabel").textContent = "30";
+  showJudge("よーい…", "#7c471f");
+  renderHud();
+  el("menuBox").classList.add("hidden");
+  el("resultBox").classList.add("hidden");
+  el("playBox").classList.remove("hidden");
+  clearInterval(gameState.timerId);
+  gameState.timerId = setInterval(tick, 16);
+}
+
+function finishGame(completed) {
+  if (!gameState.playing) return;
+  gameState.playing = false;
+  clearInterval(gameState.timerId);
+  el("ringEl").style.opacity = "0";
+  el("playBox").classList.add("hidden");
+  el("resultBox").classList.remove("hidden");
+  const title = completed ? "🎉 餅、完成！" : "⏰ 時間切れ…";
+  el("result").innerHTML =
+    "<strong>" + title + "</strong><br>" +
+    "スコア " + gameState.score + "点<br>" +
+    "PERFECT " + gameState.perfectCount + "回 ／ GOOD " + gameState.goodCount + "回 ／ MISS " + gameState.missCount + "回<br>" +
+    "最大コンボ " + gameState.maxCombo + "回 ／ 手をついた " + gameState.handHitCount + "回<br>" +
+    "やわらかさ " + Math.min(100, Math.round(gameState.softness)) + "%";
+  showJudge(completed ? "完成！" : "", "#e2543e");
+}
+
+function backToTitle() {
+  gameState.playing = false;
+  clearInterval(gameState.timerId);
+  el("resultBox").classList.add("hidden");
+  el("playBox").classList.add("hidden");
+  el("menuBox").classList.remove("hidden");
+  el("ringEl").style.opacity = "0";
+  showJudge("", "#e2543e");
+  el("timeLabel").textContent = "30";
+}
+
+document.querySelectorAll(".modeBtn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    gameState.mode = btn.dataset.mode;
+    document.querySelectorAll(".modeBtn").forEach((b) => b.classList.toggle("sel", b === btn));
+  });
+});
+el("startBtn").addEventListener("click", startGame);
+el("poundBtn").addEventListener("click", pound);
+el("retryBtn").addEventListener("click", startGame);
+el("titleBtn").addEventListener("click", backToTitle);
+renderHud();
+</script>
+</body>
+</html>
