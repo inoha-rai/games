@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>除夜の鐘</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;background:linear-gradient(#0b1026,#1b2347 55%,#2a2a4a);color:#fff7e6;min-height:100dvh;display:flex;justify-content:center}
+  .wrap{width:min(430px,100vw);padding:14px 16px 20px;text-align:center}
+  h1{font-size:28px;margin:4px 0 2px;letter-spacing:.12em}
+  .sub{font-size:14px;opacity:.9;margin:0 0 8px;line-height:1.6}
+  .hud{display:flex;justify-content:space-between;font-size:16px;font-weight:800;margin:8px 2px}
+  .stage{position:relative;height:340px;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 78% 14%,#fff3c4 0 26px,#f7e7a8 27px 30px,transparent 31px),linear-gradient(#141b3d,#232c58 70%,#171a33);box-shadow:inset 0 0 0 1px #ffffff22}
+  .roof{position:absolute;left:50%;top:28px;transform:translateX(-50%);width:260px;height:36px;background:#3a2b22;clip-path:polygon(0 100%,12% 20%,88% 20%,100% 100%)}
+  .beam{position:absolute;left:50%;top:62px;transform:translateX(-50%);width:220px;height:12px;background:#5a4030;border-radius:4px}
+  .pillar{position:absolute;top:62px;width:14px;height:230px;background:#4a3428;border-radius:4px}
+  .pillar.l{left:calc(50% - 110px)} .pillar.r{left:calc(50% + 96px)}
+  .bell{position:absolute;left:50%;top:92px;transform:translateX(-50%);width:138px;height:162px;background:linear-gradient(100deg,#6f7a72,#b7c1b4 35%,#7d8a7e 60%,#5c6a5f);border-radius:62px 62px 18px 18px;box-shadow:inset 0 -15px 0 #4c5a4f,inset 11px 0 18px #ffffff33;transition:transform .1s;transform-origin:50% 0}
+  .bell::before{content:"";position:absolute;left:50%;top:-17px;transform:translateX(-50%);width:36px;height:23px;border:7px solid #7d8a7e;border-bottom:none;border-radius:20px 20px 0 0}
+  .bell::after{content:"●";position:absolute;left:26px;bottom:36px;color:#546355;font-size:16px;text-shadow:66px 0 #546355}
+  .bell.hit{transform:translateX(-50%) rotate(-2.6deg)}
+  .log{position:absolute;right:14px;top:164px;width:110px;height:23px;background:linear-gradient(#8a6547,#6b4a33);border-radius:12px;transition:transform .09s}
+  .log::before,.log::after{content:"";position:absolute;top:-38px;width:3px;height:40px;background:#cbb59a}
+  .log::before{left:18px}.log::after{right:18px}
+  .log.swing{transform:translateX(-38px) rotate(-4deg)}
+  .bonnou-word{position:absolute;font-weight:900;color:#ffe9a8;text-shadow:0 2px 10px #000,0 0 14px #ffb84d88;pointer-events:none;white-space:nowrap;animation:bonnouFloat 1.9s ease-out forwards;z-index:5}
+  @keyframes bonnouFloat{0%{opacity:0;transform:translate(-50%,8px) scale(.85)}14%{opacity:.96}100%{opacity:0;transform:translate(-50%,-76px) scale(1.12)}}
+  .message{position:absolute;left:0;right:0;bottom:12px;font-size:16px;font-weight:800;text-shadow:0 2px 8px #000;z-index:6}
+  .bar{height:11px;background:#ffffff2a;border-radius:99px;overflow:hidden;margin:12px 0 6px}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd76a,#ff9d5c);transition:width .12s}
+  #ringBtn{width:100%;padding:20px;font-size:24px;font-weight:900;border:none;border-radius:999px;background:linear-gradient(#ffb84d,#f07f2e);color:#fff;box-shadow:0 6px 0 #b95a17;cursor:pointer;font-family:inherit;touch-action:manipulation;user-select:none}
+  #ringBtn:active{transform:translateY(3px);box-shadow:0 3px 0 #b95a17}
+  .result{font-size:16px;line-height:1.7;min-height:28px;font-weight:800;margin:12px 0 0}
+  .snow{position:absolute;color:#fff;opacity:.8;animation:fall linear infinite;pointer-events:none}
+  @keyframes fall{to{transform:translateY(360px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔔 除夜の鐘</h1>
+  <p class="sub">ボタンを押すたびに、ゴーンと鐘が鳴るよ。<br>108回鳴らしたら終わりだよ。速く叩いても大丈夫。</p>
+  <div class="hud"><span id="countLabel">0 / 108回</span><span id="remainLabel">あと108回</span></div>
+  <div class="stage" id="stage">
+    <div class="roof"></div><div class="beam"></div><div class="pillar l"></div><div class="pillar r"></div>
+    <div class="bell" id="bell"></div><div class="log" id="log"></div>
+    <div class="message" id="messageLabel">煩悩をひとつずつ、手放そう</div>
+  </div>
+  <div class="bar"><i id="progressBar"></i></div>
+  <button id="ringBtn" type="button">鳴らす！</button>
+  <p class="result" id="resultLabel"></p>
+</div>
+<script>
+"use strict";
+// 状態は1つのオブジェクトにまとめる（ブラウザ予約名を避けるため）
+var game = { goal: 108, done: 0, finished: false, audioCtx: null, lastHitAt: 0 };
+var els = {};
+["countLabel","remainLabel","progressBar","ringBtn","resultLabel","messageLabel","bell","log","stage"].forEach(function(id){ els[id] = document.getElementById(id); });
+for (var i = 0; i < 22; i++) {
+  var snowEl = document.createElement("span");
+  snowEl.className = "snow"; snowEl.textContent = "❄";
+  snowEl.style.left = (Math.random() * 96) + "%";
+  snowEl.style.top = (-20 - Math.random() * 60) + "px";
+  snowEl.style.fontSize = (8 + Math.random() * 8) + "px";
+  snowEl.style.animationDuration = (4 + Math.random() * 5) + "s";
+  els.stage.appendChild(snowEl);
+}
+function render() {
+  els.countLabel.textContent = game.done + " / " + game.goal + "回";
+  els.remainLabel.textContent = "あと" + Math.max(0, game.goal - game.done) + "回";
+  els.progressBar.style.width = (game.done / game.goal * 100) + "%";
+}
+// 梵鐘らしい低い音：基音と非整数倍の倍音を長く響かせる
+function bellSound() {
+  try {
+    if (!game.audioCtx) game.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    var ctx = game.audioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    var now = ctx.currentTime;
+    var rapid = (now - game.lastHitAt) < 0.18;
+    game.lastHitAt = now;
+    var master = ctx.createGain();
+    master.gain.value = rapid ? 0.55 : 0.9;
+    master.connect(ctx.destination);
+    var partials = [[82.4,0.34,5.2],[164.8,0.22,4.2],[220.0,0.13,3.2],[277.2,0.09,2.4],[415.3,0.05,1.5],[659.3,0.025,0.8]];
+    partials.forEach(function(part) {
+      var osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine"; osc.frequency.value = part[0];
+      gain.gain.setValueAtTime(part[1], now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + part[2]);
+      osc.connect(gain); gain.connect(master);
+      osc.start(now); osc.stop(now + part[2] + 0.05);
+    });
+    var noiseLen = Math.floor(ctx.sampleRate * 0.05);
+    var buffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    var data = buffer.getChannelData(0);
+    for (var n = 0; n < noiseLen; n++) data[n] = (Math.random() * 2 - 1) * (1 - n / noiseLen);
+    var noise = ctx.createBufferSource(), noiseGain = ctx.createGain(), filter = ctx.createBiquadFilter();
+    noise.buffer = buffer; filter.type = "lowpass"; filter.frequency.value = 900;
+    noiseGain.gain.setValueAtTime(0.12, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(master);
+    noise.start(now);
+  } catch (e) { /* 音が出なくてもゲームは続ける */ }
+}
+// 叩くたびに「煩悩」の文字を出して、薄くなりながら消す
+function spawnBonnou() {
+  var word = document.createElement("span");
+  word.className = "bonnou-word";
+  word.textContent = "煩悩";
+  word.style.left = (22 + Math.random() * 56) + "%";
+  word.style.top = (96 + Math.random() * 150) + "px";
+  word.style.fontSize = (22 + Math.random() * 20) + "px";
+  els.stage.appendChild(word);
+  setTimeout(function(){ if (word.parentNode) word.parentNode.removeChild(word); }, 1950);
+}
+function finish() {
+  game.finished = true;
+  els.messageLabel.textContent = "🎍 108回、撞き終わったよ";
+  els.resultLabel.textContent = "煩悩を手放して、新しい年へ。よいお年を！";
+  els.ringBtn.textContent = "もう一度鳴らす";
+}
+function resetGame() {
+  game.done = 0; game.finished = false;
+  els.messageLabel.textContent = "煩悩をひとつずつ、手放そう";
+  els.resultLabel.textContent = "";
+  els.ringBtn.textContent = "鳴らす！";
+  render();
+}
+els.ringBtn.addEventListener("click", function() {
+  if (game.finished) { resetGame(); return; }
+  game.done += 1;
+  bellSound();
+  spawnBonnou();
+  els.bell.classList.add("hit"); els.log.classList.add("swing");
+  setTimeout(function(){ els.bell.classList.remove("hit"); els.log.classList.remove("swing"); }, 130);
+  if (game.done >= game.goal) { render(); finish(); return; }
+  els.messageLabel.textContent = game.done + "回目…ゴーン";
+  render();
+});
+render();
+</script>
+</body>
+</html>
