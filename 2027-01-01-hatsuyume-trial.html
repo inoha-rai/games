@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>初夢メーカー</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:linear-gradient(#1b2340,#3a2b5c);color:#fff;min-height:100vh;text-align:center;padding:16px}
+h1{font-size:28px;margin:8px 0 4px}.sub{opacity:.85;font-size:14px;margin:0 0 14px}
+.cards{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.card{width:29vw;max-width:130px;aspect-ratio:3/4;background:#fff8e7;color:#333;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.card .e{font-size:52px}.card .n{font-weight:bold;margin-top:6px}
+button{font-size:19px;font-weight:bold;border:0;border-radius:999px;padding:14px 34px;background:#ffb84d;color:#5a3200;cursor:pointer}
+button:active{transform:scale(.97)}
+#result{background:rgba(255,255,255,.12);border-radius:14px;padding:14px;max-width:520px;margin:16px auto;min-height:86px;line-height:1.7}
+#luck{font-size:22px;color:#ffd76e;font-weight:bold}
+.small{font-size:13px;opacity:.85}
+</style></head><body>
+<h1>🌅 初夢メーカー</h1>
+<p class="sub">ボタンを押すと、今夜の初夢が出てくるよ。<br>縁起のいい「一富士・二鷹・三茄子」が出たら大当たり！</p>
+<div class="cards">
+<div class="card"><div class="e" id="e0">❓</div><div class="n" id="n0">？？？</div></div>
+<div class="card"><div class="e" id="e1">❓</div><div class="n" id="n1">？？？</div></div>
+<div class="card"><div class="e" id="e2">❓</div><div class="n" id="n2">？？？</div></div>
+</div>
+<button id="draw">夢を見る</button>
+<div id="result">まだ夢を見ていないよ。ボタンを押してみてね。</div>
+<p class="small" id="collect">集めた夢のしるし：0 / 12</p>
+<script>
+"use strict";
+const SYMBOLS=[
+{e:"🗻",n:"富士山",luck:30,msg:"高い目標に手が届く年"},
+{e:"🦅",n:"鷹",luck:25,msg:"チャンスを逃さず掴める年"},
+{e:"🍆",n:"茄子",luck:20,msg:"実りがどんどん増える年"},
+{e:"🐴",n:"馬",luck:15,msg:"勢いよく前へ進める年"},
+{e:"🌸",n:"桜",luck:12,msg:"新しい出会いが咲く年"},
+{e:"🐢",n:"亀",luck:12,msg:"長く続く幸せが来る年"},
+{e:"🍊",n:"みかん",luck:8,msg:"ほっとする甘さのある年"},
+{e:"🎍",n:"門松",luck:10,msg:"家に福が集まる年"},
+{e:"⭐",n:"星",luck:14,msg:"願いが光って見える年"},
+{e:"🌊",n:"波",luck:9,msg:"流れに乗って進める年"},
+{e:"🦉",n:"ふくろう",luck:13,msg:"知恵が福を呼ぶ年"},
+{e:"🍡",n:"団子",luck:7,msg:"みんなで笑って過ごせる年"}];
+const seen=new Set();let draws=0;
+function pick(){return SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)];}
+document.getElementById("draw").addEventListener("click",()=>{
+ draws++;
+ const got=[pick(),pick(),pick()];
+ got.forEach((s,i)=>{document.getElementById("e"+i).textContent=s.e;document.getElementById("n"+i).textContent=s.n;seen.add(s.n);});
+ const names=got.map(s=>s.n);
+ const total=got.reduce((a,s)=>a+s.luck,0);
+ let head="";
+ if(names[0]==="富士山"&&names[1]==="鷹"&&names[2]==="茄子")head="🎉 一富士・二鷹・三茄子！完全な大当たり！<br>";
+ else if(new Set(names).size===1)head="✨ 3つそろった！すごい夢だね！<br>";
+ else if(names.includes("富士山")&&names.includes("鷹")&&names.includes("茄子"))head="🎊 縁起もの3点セットがそろった！<br>";
+ document.getElementById("result").innerHTML=head+"「"+names.join("・")+"」の夢。<br>"+got[0].msg+"になりそうだよ。<br><span id='luck'>今年の運勢 "+total+" 点</span><br><span class='small'>（"+draws+"回目の夢）</span>";
+ document.getElementById("collect").textContent="集めた夢のしるし："+seen.size+" / 12"+(seen.size===12?"　全部集まった！おめでとう🎉":"");
+ document.getElementById("draw").textContent="もう一度夢を見る";
+});
+</script></body></html>
